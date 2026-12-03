@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+nimport { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { Medicine } from '../models/Medicine';
 import { Category } from '../models/Category';
@@ -34,16 +34,25 @@ export async function getMedicines(req: Request, res: Response, next: NextFuncti
         { brand: searchRegex },
         { description: searchRegex },
         { manufacturer: searchRegex },
+        { strength: searchRegex },
       ];
     }
 
-    if (category) {
+    if (category && String(category).toLowerCase() !== 'all') {
       if (mongoose.Types.ObjectId.isValid(String(category))) {
         query.category = category;
       } else {
-        const foundCategory = await Category.findOne({ slug: String(category).toLowerCase() });
+        const catStr = String(category).trim();
+        const foundCategory = await Category.findOne({
+          $or: [
+            { slug: catStr.toLowerCase() },
+            { name: new RegExp(`^${catStr}$`, 'i') },
+          ],
+        });
         if (foundCategory) {
           query.category = foundCategory._id;
+        } else {
+          query.category = new mongoose.Types.ObjectId();
         }
       }
     }
@@ -52,7 +61,7 @@ export async function getMedicines(req: Request, res: Response, next: NextFuncti
       query.brand = new RegExp(`^${String(brand)}$`, 'i');
     }
 
-    if (requiresPrescription !== undefined) {
+    if (requiresPrescription !== undefined && requiresPrescription !== '') {
       query.requiresPrescription = String(requiresPrescription) === 'true';
     }
 
@@ -69,7 +78,7 @@ export async function getMedicines(req: Request, res: Response, next: NextFuncti
     else if (sort === 'name_asc') sortOptions = { name: 1 };
 
     const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
-    const limitNum = Math.min(50, Math.max(1, parseInt(String(limit), 10) || 12));
+    const limitNum = Math.min(100, Math.max(1, parseInt(String(limit), 10) || 12));
     const skip = (pageNum - 1) * limitNum;
 
     const [medicines, total] = await Promise.all([
@@ -88,6 +97,7 @@ export async function getMedicines(req: Request, res: Response, next: NextFuncti
         limit: limitNum,
         total,
         totalPages: Math.ceil(total / limitNum),
+        pages: Math.ceil(total / limitNum),
       },
     });
   } catch (error) {
@@ -120,7 +130,13 @@ export async function getMedicineById(req: Request, res: Response, next: NextFun
 export async function getRelatedMedicines(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
-    const medicine = await Medicine.findById(id);
+    let medicine;
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      medicine = await Medicine.findById(id);
+    } else {
+      medicine = await Medicine.findOne({ slug: id.toLowerCase() });
+    }
+
     if (!medicine) {
       sendError(res, 'Medicine not found', 404);
       return;

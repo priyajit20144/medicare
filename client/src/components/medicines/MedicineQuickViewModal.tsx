@@ -126,8 +126,12 @@ export const MedicineQuickViewModal: React.FC<QuickViewModalProps> = ({
                 </button>
 
                 <img
-                  src={image}
+                  src={image || 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400'}
                   alt={title}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400';
+                  }}
                   className="max-h-64 w-auto object-contain drop-shadow-md hover:scale-105 transition-transform duration-300"
                 />
 

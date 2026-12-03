@@ -101,6 +101,9 @@ export const AdminMedicinesPage: React.FC = () => {
     mutationFn: (body: any) => api.post('/medicines', body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['adminMedicines'] });
+      queryClient.invalidateQueries({ queryKey: ['medicines'] });
+      queryClient.invalidateQueries({ queryKey: ['featuredMedicines'] });
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
       setModalOpen(false);
       resetForm();
     },
@@ -110,6 +113,10 @@ export const AdminMedicinesPage: React.FC = () => {
     mutationFn: ({ id, body }: { id: string; body: any }) => api.patch(`/medicines/${id}`, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['adminMedicines'] });
+      queryClient.invalidateQueries({ queryKey: ['medicines'] });
+      queryClient.invalidateQueries({ queryKey: ['featuredMedicines'] });
+      queryClient.invalidateQueries({ queryKey: ['medicine'] });
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
       setModalOpen(false);
       resetForm();
     },
@@ -117,7 +124,13 @@ export const AdminMedicinesPage: React.FC = () => {
 
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/medicines/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['adminMedicines'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['adminMedicines'] });
+      queryClient.invalidateQueries({ queryKey: ['medicines'] });
+      queryClient.invalidateQueries({ queryKey: ['featuredMedicines'] });
+      queryClient.invalidateQueries({ queryKey: ['medicine'] });
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+    },
   });
 
   const handleOpenAddModal = () => {

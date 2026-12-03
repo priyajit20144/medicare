@@ -6,8 +6,27 @@ import { logAudit } from '../utils/audit';
 
 export async function getAllCategories(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const categories = await Category.find({ isActive: true }).sort({ name: 1 });
-    sendSuccess(res, categories);
+    const categories = await Category.find({ isActive: true }).sort({ name: 1 }).lean();
+
+    // Dynamically calculate real-time medicine counts for active medicines
+    const counts = await Medicine.aggregate([
+      { $match: { status: 'ACTIVE' } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+    ]);
+
+    const countMap: Record<string, number> = {};
+    counts.forEach((item) => {
+      if (item._id) {
+        countMap[item._id.toString()] = item.count;
+      }
+    });
+
+    const enrichedCategories = categories.map((cat) => ({
+      ...cat,
+      itemCount: countMap[cat._id.toString()] || 0,
+    }));
+
+    sendSuccess(res, enrichedCategories);
   } catch (error) {
     next(error);
   }

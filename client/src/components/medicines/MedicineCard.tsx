@@ -111,9 +111,13 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
           className="w-full h-full flex items-center justify-center"
         >
           <img
-            src={product.images[0]}
+            src={product.images?.[0] || (product as any).image || 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400'}
             alt={product.name}
             loading="lazy"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400';
+            }}
             className="w-full h-full object-contain max-h-[175px] drop-shadow-sm group-hover:scale-108 transition-transform duration-500 ease-out"
           />
         </Link>
