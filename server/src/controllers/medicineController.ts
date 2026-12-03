@@ -1,4 +1,4 @@
-nimport { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { Medicine } from '../models/Medicine';
 import { Category } from '../models/Category';
