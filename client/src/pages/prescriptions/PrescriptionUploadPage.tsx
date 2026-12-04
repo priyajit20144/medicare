@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Upload,
   FileText,
@@ -17,6 +18,7 @@ import { HealthcareDisclaimer } from '../../components/common/HealthcareDisclaim
 export const PrescriptionUploadPage: React.FC = () => {
   const { user, isAuthenticated } = useAuthStore();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [files, setFiles] = useState<File[]>([]);
   const [patientName, setPatientName] = useState(user?.fullName || '');
@@ -27,6 +29,12 @@ export const PrescriptionUploadPage: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (user?.fullName) {
+      setPatientName((prev) => prev || user.fullName || '');
+    }
+  }, [user]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -77,6 +85,8 @@ export const PrescriptionUploadPage: React.FC = () => {
       });
 
       await api.upload('/prescriptions', formData);
+      queryClient.invalidateQueries({ queryKey: ['myPrescriptions'] });
+      queryClient.invalidateQueries({ queryKey: ['userDashboardSummary'] });
       navigate('/user/prescriptions?uploaded=true');
     } catch (err: any) {
       setError(err.message || 'Could not upload prescription. Please verify your connection.');

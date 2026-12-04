@@ -175,7 +175,11 @@ export const UserDashboardPage: React.FC = () => {
                   <div className="flex items-center gap-3 min-w-0">
                     <img
                       src={apt.doctorId?.avatar || 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=150'}
-                      alt=""
+                      alt={apt.doctorId?.name || 'Doctor'}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=150';
+                      }}
                       className="w-10 h-10 rounded-xl object-cover flex-shrink-0"
                     />
                     <div className="min-w-0">

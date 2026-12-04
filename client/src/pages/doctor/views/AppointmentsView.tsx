@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
   Calendar,
@@ -19,6 +20,7 @@ import {
   Activity,
   HeartPulse,
 } from 'lucide-react';
+import { api } from '../../../api/client';
 
 interface AppointmentsViewProps {
   appointments: any[];
@@ -35,10 +37,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   onWriteRx,
   onReschedule,
 }) => {
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [completedIds, setCompletedIds] = useState<string[]>([]);
+  const [completionError, setCompletionError] = useState<string | null>(null);
 
   const filteredAppointments = useMemo(() => {
     return appointments.filter((apt) => {
@@ -68,8 +72,19 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     return { total, confirmed, pending, completed, video };
   }, [appointments, completedIds]);
 
-  const handleMarkComplete = (id: string) => {
-    setCompletedIds((prev) => [...prev, id]);
+  const handleMarkComplete = async (id: string) => {
+    setCompletionError(null);
+    if (/^[0-9a-fA-F]{24}$/.test(id)) {
+      try {
+        await api.patch(`/appointments/${id}/status`, { status: 'COMPLETED' });
+        queryClient.invalidateQueries({ queryKey: ['doctorAssignedAppointments'] });
+        queryClient.invalidateQueries({ queryKey: ['doctorMe'] });
+      } catch (err: any) {
+        setCompletionError(err?.message || 'Failed to mark consultation as completed.');
+        return;
+      }
+    }
+    setCompletedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
   };
 
   return (
@@ -180,6 +195,13 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
           </div>
         </div>
       </div>
+
+      {completionError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-rose-800 text-xs font-bold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{completionError}</span>
+        </div>
+      )}
 
       {/* Appointments List */}
       <div className="space-y-4">

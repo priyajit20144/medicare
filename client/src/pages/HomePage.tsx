@@ -142,7 +142,7 @@ const STATIC_DOCTORS: Doctor[] = [
   {
     _id: '6abc4033e9e7e2d49285498e',
     name: 'Dr. Clara Zimmerman, MD',
-    email: 'clara.z@medicare.demo',
+    email: 'clara.z@medicare.health',
     phone: '+1 (555) 200-0005',
     specialization: 'Pediatrics',
     qualifications: ['MD Pediatrics', 'FAAP'],
@@ -161,7 +161,7 @@ const STATIC_DOCTORS: Doctor[] = [
   {
     _id: '6abc4033e9e7e2d492854992',
     name: 'Dr. Hiba Zahra, MD',
-    email: 'hiba.z@medicare.demo',
+    email: 'hiba.z@medicare.health',
     phone: '+1 (555) 200-0009',
     specialization: 'Psychiatry',
     qualifications: ['MD Psychiatry', 'Board Certified in Adult Psychiatry'],
@@ -180,7 +180,7 @@ const STATIC_DOCTORS: Doctor[] = [
   {
     _id: '6abc4033e9e7e2d49285498a',
     name: 'Dr. Eliza Reed, MD',
-    email: 'eliza.reed@medicare.demo',
+    email: 'eliza.reed@medicare.health',
     phone: '+1 (555) 200-0001',
     specialization: 'Cardiology',
     qualifications: ['MD Cardiology', 'FACC'],
@@ -199,7 +199,7 @@ const STATIC_DOCTORS: Doctor[] = [
   {
     _id: '6abc4033e9e7e2d49285498c',
     name: 'Dr. Julian Hayes, MD',
-    email: 'julian.h@medicare.demo',
+    email: 'julian.h@medicare.health',
     phone: '+1 (555) 200-0003',
     specialization: 'Dermatology',
     qualifications: ['MD Dermatology', 'FAAD'],
@@ -259,8 +259,8 @@ const STATIC_PACKAGES: HealthCheckupPackage[] = [
 export const HomePage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState<'medicines' | 'doctors' | 'checkups'>('medicines');
-  const [selectedSpecialty, setSelectedSpecialty] = useState('All');
-  const [selectedCheckupSlug, setSelectedCheckupSlug] = useState('executive-health-checkup');
+  const [selectedSpecialty, setSelectedSpecialty] = useState('All Specialties');
+  const [selectedCheckupSlug, setSelectedCheckupSlug] = useState('comprehensive-executive-health-panel');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [addingId, setAddingId] = useState<string | null>(null);
 
@@ -310,7 +310,7 @@ export const HomePage: React.FC = () => {
         navigate('/medicines');
       }
     } else if (activeTab === 'doctors') {
-      if (selectedSpecialty !== 'All') {
+      if (selectedSpecialty && selectedSpecialty !== 'All' && selectedSpecialty !== 'All Specialties') {
         navigate(`/doctors?specialization=${encodeURIComponent(selectedSpecialty)}`);
       } else {
         navigate('/doctors');
@@ -644,13 +644,22 @@ export const HomePage: React.FC = () => {
                         onChange={(e) => setSelectedCheckupSlug(e.target.value)}
                         className="w-full min-h-[44px] py-2.5 px-4 bg-slate-50 border border-slate-200 rounded-xl sm:rounded-2xl text-xs sm:text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none"
                       >
-                        <option value="executive-health-checkup">Executive Health Checkup (24 Tests)</option>
-                        <option value="cardiac-wellness-screening">Cardiac Risk Panel (18 Tests)</option>
-                        <option value="diabetes-advanced-care-panel">Diabetes Care Panel (14 Tests)</option>
+                        <option value="">All Preventative Health Checkups</option>
+                        {displayPackages.map((pkg) => (
+                          <option key={pkg._id} value={pkg.slug || pkg._id}>
+                            {pkg.name} ({pkg.testCount} Tests)
+                          </option>
+                        ))}
                       </select>
                       <button
                         type="button"
-                        onClick={() => navigate('/health-checkups')}
+                        onClick={() =>
+                          navigate(
+                            selectedCheckupSlug
+                              ? `/health-checkups/${selectedCheckupSlug}`
+                              : '/health-checkups'
+                          )
+                        }
                         className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl sm:rounded-2xl transition shadow-md flex-shrink-0 flex items-center justify-center gap-2"
                       >
                         <Activity className="w-4 h-4" />
@@ -1009,6 +1018,10 @@ export const HomePage: React.FC = () => {
                     <img
                       src={doc.avatar || 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=200'}
                       alt={doc.name}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=200';
+                      }}
                       className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border border-slate-100 shadow-sm flex-shrink-0"
                     />
                     <div className="min-w-0">

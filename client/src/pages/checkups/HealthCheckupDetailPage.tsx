@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   Clock,
@@ -25,6 +25,7 @@ export const HealthCheckupDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { user, isAuthenticated } = useAuthStore();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [selectedFacilityId, setSelectedFacilityId] = useState('');
   const [bookingDate, setBookingDate] = useState(
@@ -42,6 +43,14 @@ export const HealthCheckupDetailPage: React.FC = () => {
   const [redeemVipBenefit, setRedeemVipBenefit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (user) {
+      setPatientName((prev) => prev || user.fullName || '');
+      setPatientPhone((prev) => prev || user.phone || '');
+      setPatientEmail((prev) => prev || user.email || '');
+    }
+  }, [user]);
 
   // Fetch package details
   const { data: pkg, isLoading } = useQuery({
@@ -101,6 +110,11 @@ export const HealthCheckupDetailPage: React.FC = () => {
       return;
     }
 
+    if (sampleCollectionType === 'HOME_COLLECTION' && !homeAddress.trim()) {
+      setError('Please enter your street address for home phlebotomy sample collection.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       await api.post('/health-checkups/bookings', {
@@ -119,6 +133,9 @@ export const HealthCheckupDetailPage: React.FC = () => {
         redeemVipBenefit,
       });
 
+      queryClient.invalidateQueries({ queryKey: ['myCheckupBookings'] });
+      queryClient.invalidateQueries({ queryKey: ['myCurrentMembership'] });
+      queryClient.invalidateQueries({ queryKey: ['userDashboardSummary'] });
       navigate('/user/health-checkups?booked=true');
     } catch (err: any) {
       setError(err.message || 'Could not schedule booking.');

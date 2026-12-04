@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import path from 'path';
 import fs from 'fs';
 import { Prescription, IPrescriptionFile } from '../models/Prescription';
@@ -8,6 +9,7 @@ import { sendSuccess, sendError } from '../utils/response';
 import { logAudit } from '../utils/audit';
 import { emailService } from '../services/emailService';
 import { ENV } from '../config/env';
+import { escapeRegex } from '../utils/regex';
 
 /**
  * User uploads new prescription document(s)
@@ -118,6 +120,11 @@ export async function getPrescriptionById(req: Request, res: Response, next: Nex
     const user = req.user as IUser;
     const { id } = req.params;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Prescription not found', 404);
+      return;
+    }
+
     const prescription = await Prescription.findById(id)
       .populate('userId', 'fullName email phone')
       .populate('reviewedBy', 'fullName email')
@@ -129,7 +136,8 @@ export async function getPrescriptionById(req: Request, res: Response, next: Nex
     }
 
     // Ownership check: regular users can only see their own prescriptions
-    const isOwner = prescription.userId._id.toString() === user._id.toString();
+    const ownerId = (prescription.userId as any)?._id || prescription.userId;
+    const isOwner = Boolean(ownerId && ownerId.toString() === user._id.toString());
     const isStaff = ['PHARMACIST', 'ADMIN', 'DOCTOR'].includes(user.role);
 
     if (!isOwner && !isStaff) {
@@ -156,7 +164,7 @@ export async function getPrescriptionQueue(req: Request, res: Response, next: Ne
     }
 
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
+      const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [{ patientName: searchRegex }, { doctorName: searchRegex }];
     }
 
@@ -199,6 +207,11 @@ export async function reviewPrescription(req: Request, res: Response, next: Next
 
     if (!['APPROVED', 'REJECTED', 'CLARIFICATION_REQUIRED', 'UNDER_REVIEW'].includes(status)) {
       sendError(res, 'Invalid review status provided.', 400);
+      return;
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Prescription not found', 404);
       return;
     }
 
@@ -281,6 +294,11 @@ export async function downloadPrescriptionFile(req: Request, res: Response, next
   try {
     const user = req.user as IUser;
     const { id, filename } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Prescription record not found', 404);
+      return;
+    }
 
     const prescription = await Prescription.findById(id);
     if (!prescription) {

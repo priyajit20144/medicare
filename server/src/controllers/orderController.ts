@@ -11,6 +11,7 @@ import { emailService } from '../services/emailService';
 import { sendSuccess, sendError } from '../utils/response';
 import { logAudit } from '../utils/audit';
 import { calculateOrderBreakdownINR, CURRENCY_CODE, formatINR } from '../utils/pricing';
+import { escapeRegex } from '../utils/regex';
 
 export async function createOrder(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -94,10 +95,10 @@ export async function createOrder(req: Request, res: Response, next: NextFunctio
     // Prescription validation: If any item requires a prescription, ensure user attached an APPROVED or valid prescription
     let prescriptionStatus: 'NOT_REQUIRED' | 'ATTACHED' | 'VERIFIED' = 'NOT_REQUIRED';
     if (prescriptionRequired) {
-      if (!prescriptionId) {
+      if (!prescriptionId || !mongoose.Types.ObjectId.isValid(String(prescriptionId))) {
         sendError(
           res,
-          'Your order contains prescription medication. Please attach an approved prescription to proceed.',
+          'Your order contains prescription medication. Please attach a valid prescription to proceed.',
           400
         );
         return;
@@ -200,12 +201,18 @@ export async function createOrder(req: Request, res: Response, next: NextFunctio
     });
 
     // Send order confirmation email
+    const formattedShippingAddress = shippingAddress
+      ? [shippingAddress.addressLine1, shippingAddress.addressLine2, shippingAddress.city, shippingAddress.state]
+          .filter(Boolean)
+          .join(', ')
+      : undefined;
+
     emailService.sendOrderConfirmation(
       user.email,
       orderNumber,
       total,
       orderItems.length,
-      shippingAddress ? `${shippingAddress.street}, ${shippingAddress.city}` : undefined
+      formattedShippingAddress
     ).catch(() => {});
 
     sendSuccess(res, order, 'Order placed successfully', 201);
@@ -250,6 +257,11 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
     const user = req.user as IUser;
     const { id } = req.params;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Order not found', 404);
+      return;
+    }
+
     const order = await Order.findById(id).populate('prescriptionId');
     if (!order) {
       sendError(res, 'Order not found', 404);
@@ -275,6 +287,11 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
   try {
     const user = req.user as IUser;
     const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Order not found', 404);
+      return;
+    }
 
     const order = await Order.findById(id);
     if (!order) {
@@ -327,7 +344,7 @@ export async function getAllOrders(req: Request, res: Response, next: NextFuncti
     const query: any = {};
     if (status) query.status = status;
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
+      const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [{ orderNumber: searchRegex }, { 'shippingAddress.fullName': searchRegex }];
     }
 
@@ -358,6 +375,11 @@ export async function updateOrderStatus(req: Request, res: Response, next: NextF
   try {
     const { id } = req.params;
     const { status, trackingNumber, notes } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Order not found', 404);
+      return;
+    }
 
     const order = await Order.findById(id);
     if (!order) {

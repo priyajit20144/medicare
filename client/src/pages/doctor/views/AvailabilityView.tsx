@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   Clock,
@@ -13,6 +13,7 @@ import {
   Save,
   ShieldCheck,
 } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../api/client';
 
 const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -21,6 +22,12 @@ const MORNING_SLOTS = ['09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM', '11:00 AM
 const AFTERNOON_SLOTS = ['02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM', '05:00 PM'];
 
 export const AvailabilityView: React.FC = () => {
+  const queryClient = useQueryClient();
+  const { data: portalData } = useQuery({
+    queryKey: ['doctorMe'],
+    queryFn: () => api.get<any>('/doctors/portal/me'),
+  });
+
   const [selectedDays, setSelectedDays] = useState<string[]>([
     'Monday',
     'Tuesday',
@@ -45,6 +52,24 @@ export const AvailabilityView: React.FC = () => {
   const [vacationNote, setVacationNote] = useState('');
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    const profile = portalData?.profile;
+    if (!profile) return;
+    if (Array.isArray(profile.availableDays) && profile.availableDays.length > 0) {
+      setSelectedDays(profile.availableDays);
+    }
+    if (Array.isArray(profile.availableSlots) && profile.availableSlots.length > 0) {
+      setActiveSlots(profile.availableSlots);
+    }
+    if (typeof profile.consultationFee === 'number' && profile.consultationFee > 0) {
+      setConsultationFee(profile.consultationFee);
+    }
+    if (Array.isArray(profile.consultationTypes) && profile.consultationTypes.length > 0) {
+      setAllowVideo(profile.consultationTypes.includes('VIDEO'));
+      setAllowInPerson(profile.consultationTypes.includes('IN_PERSON'));
+    }
+  }, [portalData]);
 
   const toggleDay = (day: string) => {
     setSelectedDays((prev) =>
@@ -72,6 +97,10 @@ export const AvailabilityView: React.FC = () => {
         consultationFee,
         consultationTypes: types.length > 0 ? types : ['IN_PERSON', 'VIDEO'],
       });
+
+      queryClient.invalidateQueries({ queryKey: ['doctorMe'] });
+      queryClient.invalidateQueries({ queryKey: ['doctors'] });
+      queryClient.invalidateQueries({ queryKey: ['doctorAvailability'] });
 
       setSaveStatus('success');
       setTimeout(() => setSaveStatus(null), 4000);

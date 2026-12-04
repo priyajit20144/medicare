@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { api } from '../../api/client';
 import { User, Check, AlertCircle } from 'lucide-react';
@@ -13,6 +13,15 @@ export const UserProfilePage: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setFullName((prev) => prev || user.fullName || '');
+      setPhone((prev) => prev || user.phone || '');
+      setGender((prev) => prev || user.gender || 'MALE');
+      setBloodGroup((prev) => prev || user.bloodGroup || 'O+');
+    }
+  }, [user]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();

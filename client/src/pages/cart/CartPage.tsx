@@ -98,7 +98,15 @@ export const CartPage: React.FC = () => {
                 <div className="flex items-center gap-4">
                   <div className="w-20 h-20 rounded-xl bg-slate-50 border border-slate-100 overflow-hidden flex-shrink-0 flex items-center justify-center">
                     {image ? (
-                      <img src={image} alt={title} className="w-full h-full object-cover" />
+                      <img
+                        src={image}
+                        alt={title}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400';
+                        }}
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
                       <ShoppingBag className="w-8 h-8 text-slate-300" />
                     )}

@@ -18,7 +18,7 @@ export const ProfileView: React.FC = () => {
   const { user } = useAuthStore();
 
   const [fullName, setFullName] = useState(user?.fullName || 'Dr. Sophia Reyes');
-  const [email, setEmail] = useState(user?.email || 'dr.reyes@medicare.demo');
+  const [email, setEmail] = useState(user?.email || 'dr.reyes@medicare.health');
   const [phone, setPhone] = useState('+1 (555) 234-5678');
   const [specialization, setSpecialization] = useState('Cardiology & Vascular Medicine');
   const [qualifications, setQualifications] = useState('MBBS, MD - Cardiology, FACC');

@@ -147,6 +147,10 @@ export const DoctorsPage: React.FC = () => {
                   <img
                     src={doc.avatar || 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=200'}
                     alt={doc.name}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=200';
+                    }}
                     className="w-16 h-16 rounded-2xl object-cover border border-slate-100 shadow-sm flex-shrink-0"
                   />
                   <div className="min-w-0">

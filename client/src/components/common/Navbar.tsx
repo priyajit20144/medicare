@@ -122,9 +122,9 @@ export const Navbar: React.FC = () => {
   // Nav Dropdown Options matching the screenshot
   const medicinesDropdown = [
     { label: 'All Medicines', href: '/medicines', desc: 'Browse complete certified pharmaceutical catalog' },
-    { label: 'Prescription Medicines', href: '/medicines?category=prescription', desc: 'Verified by board pharmacists' },
-    { label: 'Over-the-Counter (OTC)', href: '/medicines?category=otc', desc: 'Daily essentials & pain relief' },
-    { label: 'Vitamins & Supplements', href: '/medicines?category=vitamins', desc: 'Immunity, sleep & wellness' },
+    { label: 'Prescription Medicines', href: '/medicines?requiresPrescription=true', desc: 'Verified by board pharmacists' },
+    { label: 'Over-the-Counter (OTC)', href: '/medicines?requiresPrescription=false', desc: 'Daily essentials & pain relief' },
+    { label: 'Vitamins & Supplements', href: '/medicines?category=vitamins-supplements', desc: 'Immunity, sleep & wellness' },
   ];
 
   const doctorsDropdown = [

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -10,8 +10,9 @@ import {
   Clock,
   FileCheck,
   FileText,
+  AlertCircle,
 } from 'lucide-react';
-import { api } from '../../api/client';
+import { api, downloadAuthenticatedFile } from '../../api/client';
 import { HealthCheckupBooking, HealthCheckupResult } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { LoadingState } from '../../components/common/LoadingState';
@@ -19,6 +20,21 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { formatINR } from '../../utils/currency';
 
 export const UserCheckupsPage: React.FC = () => {
+  const [downloadError, setDownloadError] = useState('');
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const handleDownloadReport = async (resultId: string, filename: string) => {
+    setDownloadError('');
+    setDownloadingId(resultId);
+    try {
+      await downloadAuthenticatedFile(`/health-checkups/results/${resultId}/download`, filename || 'diagnostic-report.pdf');
+    } catch (err: any) {
+      setDownloadError(err?.message || 'Unable to download report right now.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   const { data: bookings, isLoading: bookingsLoading } = useQuery({
     queryKey: ['myCheckupBookings'],
     queryFn: () => api.get<HealthCheckupBooking[]>('/health-checkups/bookings/my'),
@@ -50,6 +66,13 @@ export const UserCheckupsPage: React.FC = () => {
           <Activity className="w-3.5 h-3.5" /> Book Health Checkup
         </Link>
       </div>
+
+      {downloadError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-2xl flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{downloadError}</span>
+        </div>
+      )}
 
       {isLoading ? (
         <LoadingState message="Loading checkup records and diagnostic reports..." />
@@ -100,14 +123,15 @@ export const UserCheckupsPage: React.FC = () => {
 
                     {res.reportFile && res.reportFile.filename && (
                       <div className="pt-2 flex justify-end">
-                        <a
-                          href={`/api/health-checkups/results/${res._id}/download`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition"
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadReport(res._id, res.reportFile?.originalName || 'diagnostic-report.pdf')}
+                          disabled={downloadingId === res._id}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition disabled:opacity-50"
                         >
-                          <Download className="w-3.5 h-3.5" /> Download Diagnostic PDF Report
-                        </a>
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{downloadingId === res._id ? 'Downloading...' : 'Download Diagnostic PDF Report'}</span>
+                        </button>
                       </div>
                     )}
                   </div>

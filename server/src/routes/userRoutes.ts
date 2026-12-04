@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { getUserDashboardSummary } from '../controllers/userDashboardController';
 import { Address } from '../models/Address';
 import { authenticate } from '../middleware/auth';
@@ -23,6 +24,10 @@ router.get('/addresses', async (req, res, next) => {
 router.post('/addresses', async (req, res, next) => {
   try {
     const { fullName, phone, addressLine1, addressLine2, city, state, postalCode, country, isDefault, addressType } = req.body;
+    if (!fullName || !phone || !addressLine1 || !city || !state || !postalCode) {
+      sendError(res, 'Full name, phone, street address, city, state, and postal code are required.', 400);
+      return;
+    }
     if (isDefault) {
       await Address.updateMany({ userId: req.user!._id }, { isDefault: false });
     }
@@ -35,7 +40,7 @@ router.post('/addresses', async (req, res, next) => {
       city,
       state,
       postalCode,
-      country: country || 'United States',
+      country: country || 'India',
       isDefault: Boolean(isDefault),
       addressType: addressType || 'HOME',
     });
@@ -45,8 +50,32 @@ router.post('/addresses', async (req, res, next) => {
   }
 });
 
+router.patch('/addresses/:id/default', async (req, res, next) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      sendError(res, 'Address not found', 404);
+      return;
+    }
+    const target = await Address.findOne({ _id: req.params.id, userId: req.user!._id });
+    if (!target) {
+      sendError(res, 'Address not found', 404);
+      return;
+    }
+    await Address.updateMany({ userId: req.user!._id }, { isDefault: false });
+    target.isDefault = true;
+    await target.save();
+    sendSuccess(res, target, 'Default delivery address updated');
+  } catch (e) {
+    next(e);
+  }
+});
+
 router.delete('/addresses/:id', async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      sendError(res, 'Address not found', 404);
+      return;
+    }
     const address = await Address.findOneAndDelete({ _id: req.params.id, userId: req.user!._id });
     if (!address) {
       sendError(res, 'Address not found', 404);

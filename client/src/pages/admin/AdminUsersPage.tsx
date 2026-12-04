@@ -214,6 +214,33 @@ export const AdminUsersPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+
+          {data?.pagination && data.pagination.totalPages > 1 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-slate-800 text-xs text-slate-400">
+              <span>
+                Page <strong className="text-white">{page}</strong> of{' '}
+                <strong className="text-white">{data.pagination.totalPages}</strong> ({data.pagination.total} users)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 font-bold disabled:opacity-40 hover:bg-slate-800 transition"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= data.pagination.totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 font-bold disabled:opacity-40 hover:bg-slate-800 transition"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -29,11 +29,11 @@ export const AdminOrdersPage: React.FC = () => {
   const [statusNotes, setStatusNotes] = useState<string>('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['adminOrders', statusFilter],
     queryFn: () =>
-      api.get<{ orders: Order[]; total: number }>(
-        `/orders/admin/all${statusFilter !== 'ALL' ? `?status=${statusFilter}` : ''}`
+      api.get<{ orders: Order[]; pagination?: { total: number; totalPages: number }; total?: number }>(
+        `/orders/admin/all${statusFilter !== 'ALL' ? `?status=${statusFilter}&limit=50` : '?limit=50'}`
       ),
   });
 
@@ -67,11 +67,12 @@ export const AdminOrdersPage: React.FC = () => {
   };
 
   const orders = data?.orders || [];
-  const filteredOrders = orders.filter((o) => {
+  const totalOrdersCount = data?.pagination?.total ?? data?.total ?? orders.length;
+  const filteredOrders = orders.filter((o: any) => {
     const term = searchTerm.toLowerCase();
     const orderNum = o.orderNumber?.toLowerCase() || '';
-    const userName = o.user?.name?.toLowerCase() || '';
-    const userEmail = o.user?.email?.toLowerCase() || '';
+    const userName = (o.userId?.fullName || o.user?.name || o.shippingAddress?.fullName || '').toLowerCase();
+    const userEmail = (o.userId?.email || o.user?.email || '').toLowerCase();
     return orderNum.includes(term) || userName.includes(term) || userEmail.includes(term);
   });
 
@@ -86,10 +87,17 @@ export const AdminOrdersPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-white">Orders & Prescription Fulfillment</h1>
           <p className="text-sm text-slate-400">
-            Oversee pharmacy order dispatch, prescription verification requirements, and fulfillment tracking.
+            Oversee pharmacy order dispatch, prescription verification requirements, and fulfillment tracking ({totalOrdersCount} total).
           </p>
         </div>
       </div>
+
+      {isError && (
+        <div className="p-4 bg-red-950/60 border border-red-800 rounded-2xl text-xs text-red-200 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+          <span>{(error as any)?.message || 'Failed to load orders from server.'}</span>
+        </div>
+      )}
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col md:flex-row gap-4 justify-between bg-slate-950 p-4 rounded-2xl border border-slate-800">
@@ -157,8 +165,12 @@ export const AdminOrdersPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-4 px-6">
-                      <div className="font-semibold text-white">{order.user?.name || 'Customer'}</div>
-                      <div className="text-xs text-slate-400">{order.user?.email}</div>
+                      <div className="font-semibold text-white">
+                        {(order as any).userId?.fullName || (order as any).user?.name || order.shippingAddress?.fullName || 'Customer'}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {(order as any).userId?.email || (order as any).user?.email || 'No email'}
+                      </div>
                     </td>
                     <td className="py-4 px-6">
                       <span className="font-medium text-slate-200">
@@ -185,7 +197,7 @@ export const AdminOrdersPage: React.FC = () => {
                       <StatusBadge status={order.status} />
                     </td>
                     <td className="py-4 px-6">
-                      <StatusBadge status={order.paymentStatus || 'PENDING'} />
+                      <StatusBadge status={order.payment?.status || order.paymentStatus || 'PENDING'} />
                     </td>
                     <td className="py-4 px-6 text-right">
                       <button
@@ -213,7 +225,7 @@ export const AdminOrdersPage: React.FC = () => {
                   <ShoppingBag className="w-5 h-5 text-emerald-400" /> Order #{selectedOrder.orderNumber}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Customer: {selectedOrder.user?.name} ({selectedOrder.user?.email})
+                  Customer: {(selectedOrder as any).userId?.fullName || (selectedOrder as any).user?.name || selectedOrder.shippingAddress?.fullName || 'Customer'} ({(selectedOrder as any).userId?.email || (selectedOrder as any).user?.email || 'N/A'})
                 </p>
               </div>
               <button
@@ -235,17 +247,20 @@ export const AdminOrdersPage: React.FC = () => {
             <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800/80">
               <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Ordered Medications</h4>
               <div className="space-y-2">
-                {selectedOrder.items?.map((item, idx) => (
-                  <div key={idx} className="flex justify-between items-center text-sm py-1 border-b border-slate-800/40 last:border-0">
-                    <div>
-                      <span className="font-semibold text-white">{item.medicine?.name || 'Medicine'}</span>
-                      <span className="text-xs text-slate-400 ml-2">Qty: {item.quantity}</span>
+                {selectedOrder.items?.map((item: any, idx) => {
+                  const unitPrice = Number(item.discountPrice ?? item.price ?? 0);
+                  return (
+                    <div key={idx} className="flex justify-between items-center text-sm py-1 border-b border-slate-800/40 last:border-0">
+                      <div>
+                        <span className="font-semibold text-white">{item.name || item.medicine?.name || 'Medicine'}</span>
+                        <span className="text-xs text-slate-400 ml-2">Qty: {item.quantity}</span>
+                      </div>
+                      <span className="font-mono text-emerald-400 font-semibold">
+                        {formatINR(unitPrice * item.quantity)}
+                      </span>
                     </div>
-                    <span className="font-mono text-emerald-400 font-semibold">
-                      {formatINR(item.price * item.quantity)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="pt-2 flex justify-between items-center text-sm font-bold border-t border-slate-800">
                 <span className="text-slate-300">Total Charged</span>

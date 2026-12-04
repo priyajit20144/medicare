@@ -32,7 +32,7 @@ const STATIC_PATIENTS = [
     gender: 'Female',
     bloodGroup: 'O+',
     phone: '+1 (555) 100-0005',
-    email: 'sarah.j@patient.medicare.demo',
+    email: 'sarah.j@patient.medicare.health',
     avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=200',
     primaryCondition: 'Mild Angina / Cardiac Assessment',
     allergies: ['Penicillin', 'Sulfa Drugs'],

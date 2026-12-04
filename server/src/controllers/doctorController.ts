@@ -1,10 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import { Doctor } from '../models/Doctor';
 import { Appointment } from '../models/Appointment';
 import { User, IUser } from '../models/User';
 import { sendSuccess, sendError } from '../utils/response';
 import { logAudit } from '../utils/audit';
 import { hashPassword } from '../utils/password';
+import { escapeRegex } from '../utils/regex';
 
 export async function getDoctors(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -23,7 +25,7 @@ export async function getDoctors(req: Request, res: Response, next: NextFunction
     const query: any = { isActive: true };
 
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
+      const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [
         { name: searchRegex },
         { specialization: searchRegex },
@@ -32,7 +34,7 @@ export async function getDoctors(req: Request, res: Response, next: NextFunction
     }
 
     if (specialization) {
-      query.specialization = new RegExp(`^${String(specialization)}$`, 'i');
+      query.specialization = new RegExp(`^${escapeRegex(String(specialization).trim())}$`, 'i');
     }
 
     if (consultationType) {
@@ -81,6 +83,10 @@ export async function getDoctors(req: Request, res: Response, next: NextFunction
 export async function getDoctorById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Doctor not found', 404);
+      return;
+    }
     const doctor = await Doctor.findById(id).populate('userId', 'fullName email phone avatar');
 
     if (!doctor) {
@@ -98,6 +104,11 @@ export async function getDoctorAvailability(req: Request, res: Response, next: N
   try {
     const { id } = req.params;
     const { date } = req.query;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Doctor not found', 404);
+      return;
+    }
 
     const doctor = await Doctor.findById(id);
     if (!doctor) {
@@ -229,7 +240,7 @@ export async function getAdminDoctors(req: Request, res: Response, next: NextFun
     const query: any = {};
 
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
+      const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [
         { name: searchRegex },
         { email: searchRegex },
@@ -240,7 +251,7 @@ export async function getAdminDoctors(req: Request, res: Response, next: NextFun
     }
 
     if (specialization && specialization !== 'ALL') {
-      query.specialization = new RegExp(`^${String(specialization)}$`, 'i');
+      query.specialization = new RegExp(`^${escapeRegex(String(specialization).trim())}$`, 'i');
     }
 
     if (status === 'ACTIVE') {
@@ -430,6 +441,10 @@ export async function createDoctor(req: Request, res: Response, next: NextFuncti
 export async function updateDoctor(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Doctor not found', 404);
+      return;
+    }
 
     const updateData: any = { ...req.body };
 
@@ -476,6 +491,10 @@ export async function updateDoctor(req: Request, res: Response, next: NextFuncti
 export async function deleteDoctor(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Doctor not found', 404);
+      return;
+    }
     const doctor = await Doctor.findById(id);
     if (!doctor) {
       sendError(res, 'Doctor not found', 404);

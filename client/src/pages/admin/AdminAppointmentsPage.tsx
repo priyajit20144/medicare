@@ -32,11 +32,11 @@ export const AdminAppointmentsPage: React.FC = () => {
   const [notes, setNotes] = useState<string>('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['adminAppointments', statusFilter],
     queryFn: () =>
-      api.get<{ appointments: Appointment[]; total: number }>(
-        `/appointments/admin/all${statusFilter !== 'ALL' ? `?status=${statusFilter}` : ''}`
+      api.get<{ appointments: Appointment[]; pagination?: { total: number; totalPages: number }; total?: number }>(
+        `/appointments/admin/all${statusFilter !== 'ALL' ? `?status=${statusFilter}&limit=50` : '?limit=50'}`
       ),
   });
 
@@ -67,11 +67,12 @@ export const AdminAppointmentsPage: React.FC = () => {
   };
 
   const appointments = data?.appointments || [];
-  const filtered = appointments.filter((a) => {
+  const totalAppointmentsCount = data?.pagination?.total ?? data?.total ?? appointments.length;
+  const filtered = appointments.filter((a: any) => {
     const term = searchTerm.toLowerCase();
-    const docName = a.doctor?.name?.toLowerCase() || '';
-    const patientName = a.patientName?.toLowerCase() || a.user?.name?.toLowerCase() || '';
-    const specialty = a.doctor?.specialty?.toLowerCase() || '';
+    const docName = (a.doctorId?.name || a.doctor?.name || '').toLowerCase();
+    const patientName = (a.patientName || a.userId?.fullName || a.user?.name || '').toLowerCase();
+    const specialty = (a.doctorId?.specialization || a.doctor?.specialty || '').toLowerCase();
     return docName.includes(term) || patientName.includes(term) || specialty.includes(term);
   });
 
@@ -86,7 +87,7 @@ export const AdminAppointmentsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-white">Appointments Oversight & Scheduling</h1>
           <p className="text-sm text-slate-400">
-            Monitor clinical sessions across all doctors, confirm bookings, prevent schedule bottlenecks, and audit consultations.
+            Monitor clinical sessions across all doctors, confirm bookings, prevent schedule bottlenecks, and audit consultations ({totalAppointmentsCount} total).
           </p>
         </div>
 
@@ -109,6 +110,13 @@ export const AdminAppointmentsPage: React.FC = () => {
       </div>
 
       {/* Search and Filters */}
+      {isError && (
+        <div className="p-4 bg-red-950/60 border border-red-800 rounded-2xl text-xs text-red-200 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+          <span>{(error as any)?.message || 'Failed to load appointments from server.'}</span>
+        </div>
+      )}
+
       <div className="flex flex-col md:flex-row gap-4 justify-between bg-slate-950 p-4 rounded-2xl border border-slate-800">
         <div className="relative flex-1">
           <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -166,13 +174,19 @@ export const AdminAppointmentsPage: React.FC = () => {
                     <td className="py-4 px-6">
                       <div className="font-semibold text-white flex items-center gap-2">
                         <Stethoscope className="w-4 h-4 text-emerald-400 shrink-0" />
-                        {appt.doctor?.name || 'Physician'}
+                        {(appt as any).doctorId?.name || appt.doctor?.name || 'Physician'}
                       </div>
-                      <div className="text-xs text-slate-400 pl-6">{appt.doctor?.specialty}</div>
+                      <div className="text-xs text-slate-400 pl-6">
+                        {(appt as any).doctorId?.specialization || appt.doctor?.specialty || 'General'}
+                      </div>
                     </td>
                     <td className="py-4 px-6">
-                      <div className="font-semibold text-white">{appt.patientName || appt.user?.name}</div>
-                      <div className="text-xs text-slate-400">{appt.user?.email}</div>
+                      <div className="font-semibold text-white">
+                        {appt.patientName || (appt as any).userId?.fullName || appt.user?.name || 'Patient'}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {appt.patientEmail || (appt as any).userId?.email || appt.user?.email}
+                      </div>
                     </td>
                     <td className="py-4 px-6">
                       <div className="font-medium text-white flex items-center gap-1.5">
@@ -182,7 +196,7 @@ export const AdminAppointmentsPage: React.FC = () => {
                       <div className="text-xs text-slate-400">{appt.date}</div>
                     </td>
                     <td className="py-4 px-6">
-                      {appt.type === 'VIDEO' ? (
+                      {(appt.consultationType || appt.type) === 'VIDEO' ? (
                         <span className="inline-flex items-center gap-1 text-xs text-indigo-400 font-semibold bg-indigo-950/60 px-2.5 py-0.5 rounded-full border border-indigo-800/40">
                           <Video className="w-3 h-3" /> Telehealth
                         </span>
@@ -244,17 +258,24 @@ export const AdminAppointmentsPage: React.FC = () => {
 
             {/* Details */}
             <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2 text-sm">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-4">
                 <span className="text-slate-400">Physician:</span>
-                <span className="text-white font-semibold">{selectedAppt.doctor?.name} ({selectedAppt.doctor?.specialty})</span>
+                <span className="text-white font-semibold text-right">
+                  {(selectedAppt as any).doctorId?.name || selectedAppt.doctor?.name || 'Physician'} (
+                  {(selectedAppt as any).doctorId?.specialization || selectedAppt.doctor?.specialty || 'Clinical'})
+                </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-4">
                 <span className="text-slate-400">Patient:</span>
-                <span className="text-white font-semibold">{selectedAppt.patientName}</span>
+                <span className="text-white font-semibold text-right">
+                  {selectedAppt.patientName || (selectedAppt as any).userId?.fullName}
+                </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-4">
                 <span className="text-slate-400">Consultation Type:</span>
-                <span className="text-slate-200">{selectedAppt.type}</span>
+                <span className="text-slate-200">
+                  {selectedAppt.consultationType || selectedAppt.type}
+                </span>
               </div>
               {selectedAppt.symptoms && (
                 <div className="pt-2 border-t border-slate-800/60">

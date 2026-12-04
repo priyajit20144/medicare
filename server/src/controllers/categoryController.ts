@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import { Category } from '../models/Category';
 import { Medicine } from '../models/Medicine';
 import { sendSuccess, sendError } from '../utils/response';
@@ -72,6 +73,11 @@ export async function updateCategory(req: Request, res: Response, next: NextFunc
     const { id } = req.params;
     const { name, description, image, iconName, isActive } = req.body;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Category not found', 404);
+      return;
+    }
+
     const category = await Category.findById(id);
     if (!category) {
       sendError(res, 'Category not found', 404);
@@ -105,6 +111,10 @@ export async function updateCategory(req: Request, res: Response, next: NextFunc
 export async function deleteCategory(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Category not found', 404);
+      return;
+    }
     const medicineCount = await Medicine.countDocuments({ category: id });
     if (medicineCount > 0) {
       // Soft-delete category if medicines are attached

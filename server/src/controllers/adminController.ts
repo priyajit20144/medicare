@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import { Order } from '../models/Order';
 import { User } from '../models/User';
 import { Medicine } from '../models/Medicine';
@@ -10,6 +11,7 @@ import { UserMembership } from '../models/Membership';
 import { HealthCheckupBooking } from '../models/HealthCheckup';
 import { sendSuccess, sendError } from '../utils/response';
 import { logAudit } from '../utils/audit';
+import { escapeRegex } from '../utils/regex';
 
 export async function getAnalyticsOverview(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -97,7 +99,7 @@ export async function getUsersList(req: Request, res: Response, next: NextFuncti
 
     if (role) query.role = role;
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
+      const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [{ fullName: searchRegex }, { email: searchRegex }, { phone: searchRegex }];
     }
 
@@ -128,6 +130,11 @@ export async function updateUserStatus(req: Request, res: Response, next: NextFu
   try {
     const { id } = req.params;
     const { isActive, role } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'User not found', 404);
+      return;
+    }
 
     const user = await User.findById(id);
     if (!user) {

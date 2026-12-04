@@ -4,6 +4,7 @@ import { Medicine } from '../models/Medicine';
 import { Category } from '../models/Category';
 import { sendSuccess, sendError } from '../utils/response';
 import { logAudit } from '../utils/audit';
+import { escapeRegex } from '../utils/regex';
 
 export async function getMedicines(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -27,7 +28,7 @@ export async function getMedicines(req: Request, res: Response, next: NextFuncti
     }
 
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
+      const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [
         { name: searchRegex },
         { genericName: searchRegex },
@@ -39,14 +40,21 @@ export async function getMedicines(req: Request, res: Response, next: NextFuncti
     }
 
     if (category && String(category).toLowerCase() !== 'all') {
-      if (mongoose.Types.ObjectId.isValid(String(category))) {
-        query.category = category;
+      const catStr = String(category).trim();
+      const catLower = catStr.toLowerCase();
+
+      if (catLower === 'prescription') {
+        query.requiresPrescription = true;
+      } else if (catLower === 'otc') {
+        query.requiresPrescription = false;
+      } else if (mongoose.Types.ObjectId.isValid(catStr)) {
+        query.category = catStr;
       } else {
-        const catStr = String(category).trim();
+        const normalizedSlug = catLower === 'vitamins' ? 'vitamins-supplements' : catLower;
         const foundCategory = await Category.findOne({
           $or: [
-            { slug: catStr.toLowerCase() },
-            { name: new RegExp(`^${catStr}$`, 'i') },
+            { slug: normalizedSlug },
+            { name: new RegExp(`^${escapeRegex(catStr)}$`, 'i') },
           ],
         });
         if (foundCategory) {
@@ -58,7 +66,7 @@ export async function getMedicines(req: Request, res: Response, next: NextFuncti
     }
 
     if (brand) {
-      query.brand = new RegExp(`^${String(brand)}$`, 'i');
+      query.brand = new RegExp(`^${escapeRegex(String(brand).trim())}$`, 'i');
     }
 
     if (requiresPrescription !== undefined && requiresPrescription !== '') {
@@ -290,6 +298,10 @@ export async function uploadMedicineImage(req: Request, res: Response, next: Nex
 export async function updateMedicine(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Medicine not found', 404);
+      return;
+    }
     const updateData = { ...req.body };
 
     if (req.body.image && !req.body.images) {
@@ -321,6 +333,10 @@ export async function updateMedicine(req: Request, res: Response, next: NextFunc
 export async function deleteMedicine(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Medicine not found', 404);
+      return;
+    }
     // Soft delete/deactivate
     const medicine = await Medicine.findByIdAndUpdate(id, { status: 'INACTIVE' }, { new: true });
     if (!medicine) {

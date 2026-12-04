@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ShieldCheck,
   CreditCard,
@@ -24,23 +24,61 @@ import {
 import { api } from '../../api/client';
 import { useCartStore } from '../../store/cartStore';
 import { useAuthStore } from '../../store/authStore';
-import { Prescription } from '../../types';
+import { Medicine, Prescription } from '../../types';
 import { formatINR } from '../../utils/currency';
 
 export const CheckoutPage: React.FC = () => {
   const { items, summary, clearCart, fetchCart, isLoading, addToCart } = useCartStore();
-  const { user } = useAuthStore();
+  const { user, isAuthenticated } = useAuthStore();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [address, setAddress] = useState({
-    fullName: user?.fullName || 'shreyas roy',
-    phone: user?.phone || '8768508264',
-    addressLine1: '450 West 42nd Street, Apt 18B',
+    fullName: user?.fullName || '',
+    phone: user?.phone || '',
+    addressLine1: '',
     addressLine2: '',
-    city: 'Kolkata',
-    state: 'West Bengal',
-    postalCode: '700001',
+    city: '',
+    state: '',
+    postalCode: '',
     country: 'India',
+  });
+
+  // Fetch user's saved delivery addresses to pre-fill checkout
+  const { data: savedAddresses = [] } = useQuery({
+    queryKey: ['myAddresses'],
+    queryFn: () => api.get<any[]>('/user/addresses'),
+    enabled: isAuthenticated,
+  });
+
+  // Pre-fill from default saved address or authenticated user profile
+  useEffect(() => {
+    const defaultAddr = savedAddresses.find((a: any) => a.isDefault) || savedAddresses[0];
+    if (defaultAddr) {
+      setAddress((prev) => ({
+        fullName: prev.fullName || defaultAddr.fullName || user?.fullName || '',
+        phone: prev.phone || defaultAddr.phone || user?.phone || '',
+        addressLine1: prev.addressLine1 || defaultAddr.addressLine1 || '',
+        addressLine2: prev.addressLine2 || defaultAddr.addressLine2 || '',
+        city: prev.city || defaultAddr.city || '',
+        state: prev.state || defaultAddr.state || '',
+        postalCode: prev.postalCode || defaultAddr.postalCode || '',
+        country: prev.country || defaultAddr.country || 'India',
+      }));
+    } else if (user) {
+      setAddress((prev) => ({
+        ...prev,
+        fullName: prev.fullName || user.fullName || '',
+        phone: prev.phone || user.phone || '',
+      }));
+    }
+  }, [user, savedAddresses]);
+
+  // Fetch live OTC essentials for empty cart quick-add
+  const { data: otcResponse } = useQuery({
+    queryKey: ['checkoutQuickOtcMedicines'],
+    queryFn: () => api.get<{ medicines: Medicine[] }>('/medicines?requiresPrescription=false&limit=3'),
+    enabled: items.length === 0,
   });
 
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState('');
@@ -102,46 +140,49 @@ export const CheckoutPage: React.FC = () => {
     );
   }
 
-  // 2. Empty State with 1-Click Quick Add & Demo Order Options
+  // 2. Empty State with Quick-Add Live OTC Essentials
   if (items.length === 0) {
-    const quickItems = [
-      {
-        _id: '6abd6da9e9e7e2d492855374',
-        slug: 'heartease-solution',
-        name: 'HeartEase Solution',
-        dosageForm: 'Botanical Tincture',
-        strength: '30ml Dropper',
-        price: 6375,
-        discountPrice: 5950,
-        images: ['/images/medicines/heartease_herbal.jpg'],
-        requiresPrescription: false,
-        stock: 94,
-      },
-      {
-        _id: '6abc4034e9e7e2d4928549a0',
-        slug: 'ibuprofen-400mg',
-        name: 'Ibuprofen Extra Strength 400mg',
-        dosageForm: 'Softgel',
-        strength: '400mg',
-        price: 1104,
-        discountPrice: 849,
-        images: ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400'],
-        requiresPrescription: false,
-        stock: 100,
-      },
-      {
-        _id: '6abc4034e9e7e2d4928549a1',
-        slug: 'paracetamol-500mg',
-        name: 'Paracetamol & Acetaminophen 500mg',
-        dosageForm: 'Tablet',
-        strength: '500mg',
-        price: 722,
-        discountPrice: 594,
-        images: ['https://images.unsplash.com/photo-1471864190281-a93a3070b6de?auto=format&fit=crop&q=80&w=400'],
-        requiresPrescription: false,
-        stock: 100,
-      },
-    ];
+    const liveQuickItems = otcResponse?.medicines || [];
+    const quickItems = liveQuickItems.length > 0
+      ? liveQuickItems
+      : [
+          {
+            _id: 'heartease-solution',
+            slug: 'heartease-solution',
+            name: 'HeartEase Solution',
+            dosageForm: 'Botanical Tincture',
+            strength: '30ml Dropper',
+            price: 6375,
+            discountPrice: 5950,
+            images: ['/images/medicines/heartease_herbal.jpg'],
+            requiresPrescription: false,
+            stock: 94,
+          },
+          {
+            _id: 'ibuprofen-400mg',
+            slug: 'ibuprofen-400mg',
+            name: 'Ibuprofen Extra Strength 400mg',
+            dosageForm: 'Softgel',
+            strength: '400mg',
+            price: 1104,
+            discountPrice: 849,
+            images: ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400'],
+            requiresPrescription: false,
+            stock: 100,
+          },
+          {
+            _id: 'paracetamol-500mg',
+            slug: 'paracetamol-500mg',
+            name: 'Paracetamol & Acetaminophen 500mg',
+            dosageForm: 'Tablet',
+            strength: '500mg',
+            price: 722,
+            discountPrice: 594,
+            images: ['https://images.unsplash.com/photo-1471864190281-a93a3070b6de?auto=format&fit=crop&q=80&w=400'],
+            requiresPrescription: false,
+            stock: 100,
+          },
+        ];
 
     return (
       <div className="w-full bg-[#f8faf9]/50 min-h-screen py-8 sm:py-14">
@@ -156,20 +197,20 @@ export const CheckoutPage: React.FC = () => {
                 Your Clinical Cart is Empty
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto mt-1 leading-relaxed">
-                If you just authorized an order, your items were safely cleared and routed to the pharmacy dispatch center. Add an item below to review the responsive checkout experience.
+                Add medications from the pharmacy catalog or pick an over-the-counter essential below to proceed with checkout.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button
                 type="button"
-                id="quick-demo-order-btn"
+                id="quick-add-essential-btn"
                 onClick={() => handleQuickAdd(quickItems[0])}
                 disabled={addingQuickItem != null}
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-xs transition"
               >
                 <Zap className="w-4 h-4 text-emerald-300" />
-                {addingQuickItem === quickItems[0].slug ? 'Loading Checkout...' : '⚡ 1-Click Demo Patient Order'}
+                {addingQuickItem === quickItems[0].slug ? 'Adding to Cart...' : `Quick Add ${quickItems[0].name}`}
               </button>
 
               <Link
@@ -189,7 +230,7 @@ export const CheckoutPage: React.FC = () => {
                   <Sparkles className="w-4 h-4 text-emerald-600" /> Quick-Add Healthcare Essentials
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Select a certified OTC medicine to test the responsive clinical checkout layout.
+                  Select a certified OTC medicine to add straight to your checkout order.
                 </p>
               </div>
             </div>
@@ -203,8 +244,12 @@ export const CheckoutPage: React.FC = () => {
                   <div className="space-y-2.5">
                     <div className="h-28 w-full rounded-xl bg-slate-50 border border-slate-100 overflow-hidden flex items-center justify-center p-2">
                       <img
-                        src={prod.images[0]}
+                        src={prod.images?.[0] || 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400'}
                         alt={prod.name}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400';
+                        }}
                         className="h-full w-full object-contain"
                       />
                     </div>
@@ -221,9 +266,9 @@ export const CheckoutPage: React.FC = () => {
                   <div className="pt-3 mt-2 border-t border-slate-100 flex items-center justify-between">
                     <div>
                       <span className="text-xs font-black text-emerald-700">
-                        {formatINR(prod.discountPrice)}
+                        {formatINR(prod.discountPrice || prod.price)}
                       </span>
-                      {prod.price > prod.discountPrice && (
+                      {prod.discountPrice && prod.price > prod.discountPrice && (
                         <span className="text-[10px] text-slate-400 line-through ml-1.5">
                           {formatINR(prod.price)}
                         </span>
@@ -238,7 +283,7 @@ export const CheckoutPage: React.FC = () => {
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-200 transition"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      {addingQuickItem === prod.slug ? 'Adding...' : 'Add & Test'}
+                      {addingQuickItem === prod.slug ? 'Adding...' : 'Add Item'}
                     </button>
                   </div>
                 </div>
@@ -284,6 +329,9 @@ export const CheckoutPage: React.FC = () => {
 
       // Clear local cart
       await clearCart();
+
+      queryClient.invalidateQueries({ queryKey: ['myOrders'] });
+      queryClient.invalidateQueries({ queryKey: ['userDashboardSummary'] });
 
       // Navigate to order detail page
       navigate(`/user/orders/${order._id}?success=true`);
@@ -449,10 +497,39 @@ export const CheckoutPage: React.FC = () => {
                   </span>
                   Delivery Address
                 </h2>
-                <span className="text-[11px] text-slate-400 font-semibold flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-emerald-600" /> Cold-Chain Dispatch
-                </span>
+                <Link
+                  to="/user/addresses"
+                  className="text-[11px] text-emerald-700 hover:text-emerald-800 font-semibold flex items-center gap-1"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-emerald-600" /> Manage Saved Addresses
+                </Link>
               </div>
+
+              {savedAddresses.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {savedAddresses.map((sa: any) => (
+                    <button
+                      key={sa._id}
+                      type="button"
+                      onClick={() =>
+                        setAddress({
+                          fullName: sa.fullName || '',
+                          phone: sa.phone || '',
+                          addressLine1: sa.addressLine1 || '',
+                          addressLine2: sa.addressLine2 || '',
+                          city: sa.city || '',
+                          state: sa.state || '',
+                          postalCode: sa.postalCode || '',
+                          country: sa.country || 'India',
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200 text-left text-[11px] text-slate-700 transition"
+                    >
+                      <span className="font-bold text-emerald-900">{sa.addressType}</span>: {sa.addressLine1}, {sa.city}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -464,7 +541,7 @@ export const CheckoutPage: React.FC = () => {
                     required
                     value={address.fullName}
                     onChange={(e) => setAddress({ ...address, fullName: e.target.value })}
-                    placeholder="e.g. John Doe"
+                    placeholder="Enter recipient full name"
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
                   />
                 </div>
@@ -478,7 +555,7 @@ export const CheckoutPage: React.FC = () => {
                     required
                     value={address.phone}
                     onChange={(e) => setAddress({ ...address, phone: e.target.value })}
-                    placeholder="e.g. +1 555-019-2834"
+                    placeholder="e.g. +91 98765 43210"
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
                   />
                 </div>

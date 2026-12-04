@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
   Clock,
@@ -25,6 +25,7 @@ export const DoctorDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { user, isAuthenticated } = useAuthStore();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [selectedDate, setSelectedDate] = useState(
     new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0]
@@ -39,6 +40,14 @@ export const DoctorDetailPage: React.FC = () => {
   const [symptoms, setSymptoms] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (user) {
+      setPatientName((prev) => prev || user.fullName || '');
+      setPatientPhone((prev) => prev || user.phone || '');
+      setPatientEmail((prev) => prev || user.email || '');
+    }
+  }, [user]);
 
   // Fetch doctor profile
   const { data: doctor, isLoading, isError } = useQuery({
@@ -113,6 +122,9 @@ export const DoctorDetailPage: React.FC = () => {
         timeSlot: selectedSlot,
       });
 
+      queryClient.invalidateQueries({ queryKey: ['doctorAvailability', id, selectedDate] });
+      queryClient.invalidateQueries({ queryKey: ['myAppointments'] });
+      queryClient.invalidateQueries({ queryKey: ['userDashboardSummary'] });
       navigate('/user/appointments?booked=true');
     } catch (err: any) {
       setError(err.message || 'Could not schedule appointment. Slot may have been taken.');
@@ -139,6 +151,10 @@ export const DoctorDetailPage: React.FC = () => {
             <img
               src={doctor.avatar || 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=300'}
               alt={doctor.name}
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=300';
+              }}
               className="w-28 h-28 rounded-3xl object-cover border-2 border-emerald-500/20 shadow-md mx-auto mb-4"
             />
             <h1 className="text-xl font-black text-slate-900">{doctor.name}</h1>

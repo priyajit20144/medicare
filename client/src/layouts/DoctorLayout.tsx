@@ -588,7 +588,7 @@ const DoctorLayoutInner: React.FC = () => {
                   >
                     <div className="px-4 py-2 border-b border-slate-100">
                       <p className="font-bold text-slate-900 truncate">{doctorName}</p>
-                      <p className="text-[11px] text-slate-400 truncate">{user?.email || 'dr.reyes@medicare.demo'}</p>
+                      <p className="text-[11px] text-slate-400 truncate">{user?.email || 'dr.reyes@medicare.health'}</p>
                     </div>
                     <button
                       onClick={() => {

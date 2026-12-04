@@ -126,3 +126,45 @@ export const api = {
     });
   },
 };
+
+/**
+ * Fetches an authenticated binary/document endpoint using the stored Bearer JWT
+ * and triggers a browser file view/download without triggering 401 navigation errors.
+ */
+export async function downloadAuthenticatedFile(
+  endpoint: string,
+  fallbackFilename: string = 'document'
+): Promise<void> {
+  const token = localStorage.getItem('medicare_token');
+  const headers: Record<string, string> = {};
+  if (token && token !== 'undefined' && token !== 'null' && token.trim() !== '') {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  const cleanEndpoint = normalized.startsWith('/api/') ? normalized.slice(4) : normalized;
+  const response = await fetch(`${BASE_URL}${cleanEndpoint}`, { headers });
+
+  if (!response.ok) {
+    const errJson = await response.json().catch(() => null);
+    throw new ApiError(errJson?.message || `Download failed (${response.status})`, response.status);
+  }
+
+  const blob = await response.blob();
+  const contentDisposition = response.headers.get('content-disposition');
+  let filename = fallbackFilename;
+  const match = contentDisposition?.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
+  if (match?.[1]) {
+    filename = match[1].replace(/['"]/g, '');
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+}

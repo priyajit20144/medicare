@@ -27,7 +27,7 @@ const AddressSchema = new Schema<IAddress>(
     city: { type: String, required: true, trim: true },
     state: { type: String, required: true, trim: true },
     postalCode: { type: String, required: true, trim: true },
-    country: { type: String, default: 'United States', trim: true },
+    country: { type: String, default: 'India', trim: true },
     isDefault: { type: Boolean, default: false },
     addressType: { type: String, enum: ['HOME', 'WORK', 'OTHER'], default: 'HOME' },
   },

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -7,18 +7,30 @@ import {
   Calendar,
   CheckCircle2,
   AlertTriangle,
+  AlertCircle,
   Clock,
   Download,
   FileCheck,
   ShoppingBag,
 } from 'lucide-react';
-import { api } from '../../api/client';
+import { api, downloadAuthenticatedFile } from '../../api/client';
 import { Prescription } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { LoadingState } from '../../components/common/LoadingState';
 import { EmptyState } from '../../components/common/EmptyState';
 
 export const UserPrescriptionsPage: React.FC = () => {
+  const [downloadError, setDownloadError] = useState('');
+
+  const handleDownloadFile = async (rxId: string, filename: string, originalName: string) => {
+    setDownloadError('');
+    try {
+      await downloadAuthenticatedFile(`/prescriptions/${rxId}/files/${encodeURIComponent(filename)}`, originalName || filename);
+    } catch (err: any) {
+      setDownloadError(err?.message || 'Unable to download prescription file.');
+    }
+  };
+
   const { data: response, isLoading } = useQuery({
     queryKey: ['myPrescriptions'],
     queryFn: () => api.get<{ prescriptions: Prescription[]; pagination: any }>('/prescriptions/my'),
@@ -45,6 +57,13 @@ export const UserPrescriptionsPage: React.FC = () => {
           <Upload className="w-3.5 h-3.5" /> Upload New Prescription
         </Link>
       </div>
+
+      {downloadError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-2xl flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{downloadError}</span>
+        </div>
+      )}
 
       {isLoading ? (
         <LoadingState message="Loading your prescriptions..." />
@@ -124,16 +143,15 @@ export const UserPrescriptionsPage: React.FC = () => {
               <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
                   {rx.files?.map((f, i) => (
-                    <a
+                    <button
                       key={i}
-                      href={`/api/prescriptions/${rx._id}/files/${f.filename}`}
-                      target="_blank"
-                      rel="noreferrer"
+                      type="button"
+                      onClick={() => handleDownloadFile(rx._id, f.filename, f.originalName)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
                     >
                       <Download className="w-3.5 h-3.5 text-emerald-600" />
                       <span className="truncate max-w-[140px]">{f.originalName}</span>
-                    </a>
+                    </button>
                   ))}
                 </div>
 

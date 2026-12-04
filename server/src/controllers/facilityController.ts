@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import { Facility } from '../models/Facility';
 import { sendSuccess, sendError } from '../utils/response';
 import { logAudit } from '../utils/audit';
+import { escapeRegex } from '../utils/regex';
 
 export async function getFacilities(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -12,11 +14,11 @@ export async function getFacilities(req: Request, res: Response, next: NextFunct
       query.type = type;
     }
     if (city) {
-      query.city = new RegExp(`^${String(city)}$`, 'i');
+      query.city = new RegExp(`^${escapeRegex(String(city).trim())}$`, 'i');
     }
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
-      query.$or = [{ name: searchRegex }, { description: searchRegex }, { address: searchRegex }];
+      const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
+      query.$or = [{ name: searchRegex }, { description: searchRegex }, { address: searchRegex }, { city: searchRegex }];
     }
 
     const facilities = await Facility.find(query).populate('checkupPackages', 'name price discountPrice duration testCount');
@@ -83,6 +85,10 @@ export async function createFacility(req: Request, res: Response, next: NextFunc
 export async function updateFacility(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Facility not found', 404);
+      return;
+    }
     const facility = await Facility.findByIdAndUpdate(id, { $set: req.body }, { new: true });
     if (!facility) {
       sendError(res, 'Facility not found', 404);

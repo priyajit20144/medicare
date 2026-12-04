@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import path from 'path';
 import fs from 'fs';
 import {
@@ -17,6 +18,7 @@ import { logAudit } from '../utils/audit';
 import { emailService } from '../services/emailService';
 import { ENV } from '../config/env';
 import { CURRENCY_CODE } from '../utils/pricing';
+import { escapeRegex } from '../utils/regex';
 
 export async function getCheckupPackages(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -24,7 +26,7 @@ export async function getCheckupPackages(req: Request, res: Response, next: Next
     const query: any = { status: 'ACTIVE' };
 
     if (search) {
-      query.name = new RegExp(String(search), 'i');
+      query.name = new RegExp(escapeRegex(String(search).trim()), 'i');
     }
     if (maxPrice) {
       query.price = { $lte: Number(maxPrice) };
@@ -77,9 +79,19 @@ export async function bookCheckup(req: Request, res: Response, next: NextFunctio
       redeemVipBenefit = false,
     } = req.body;
 
+    if (!packageId || !mongoose.Types.ObjectId.isValid(String(packageId))) {
+      sendError(res, 'Health checkup package not found', 404);
+      return;
+    }
+
     const pkg = await HealthCheckupPackage.findById(packageId);
     if (!pkg) {
       sendError(res, 'Health checkup package not found', 404);
+      return;
+    }
+
+    if (!facilityId || !mongoose.Types.ObjectId.isValid(String(facilityId))) {
+      sendError(res, 'Healthcare facility not found', 404);
       return;
     }
 
@@ -243,6 +255,11 @@ export async function getResultById(req: Request, res: Response, next: NextFunct
     const user = req.user as IUser;
     const { id } = req.params;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Report result not found', 404);
+      return;
+    }
+
     const result = await HealthCheckupResult.findById(id)
       .populate('packageId')
       .populate('bookingId');
@@ -270,6 +287,11 @@ export async function downloadReportFile(req: Request, res: Response, next: Next
   try {
     const user = req.user as IUser;
     const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Report document is not yet available for download.', 404);
+      return;
+    }
 
     const result = await HealthCheckupResult.findById(id);
     if (!result || !result.reportFile || !result.reportFile.filename) {
@@ -402,6 +424,11 @@ export async function updateCheckupBookingAdmin(req: Request, res: Response, nex
     const { id } = req.params;
     const { status, sampleStatus, phlebotomistName, notes, isVipRedemption } = req.body;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Health checkup booking not found', 404);
+      return;
+    }
+
     const booking = await HealthCheckupBooking.findById(id)
       .populate('userId', 'fullName email')
       .populate('packageId', 'name')
@@ -509,6 +536,10 @@ export async function createCheckupPackage(req: Request, res: Response, next: Ne
 export async function deleteCheckupPackage(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Checkup package not found', 404);
+      return;
+    }
     const pkg = await HealthCheckupPackage.findByIdAndUpdate(id, { status: 'INACTIVE' }, { new: true });
     if (!pkg) {
       sendError(res, 'Checkup package not found', 404);
@@ -575,6 +606,10 @@ export async function createTest(req: Request, res: Response, next: NextFunction
 export async function deleteTest(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Laboratory test not found', 404);
+      return;
+    }
     const test = await Test.findByIdAndUpdate(id, { isActive: false }, { new: true });
     if (!test) {
       sendError(res, 'Laboratory test not found', 404);

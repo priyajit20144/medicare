@@ -32,6 +32,8 @@ export const UserOrderDetailPage: React.FC = () => {
     mutationFn: () => api.patch(`/orders/${id}/cancel`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orderDetail', id] });
+      queryClient.invalidateQueries({ queryKey: ['myOrders'] });
+      queryClient.invalidateQueries({ queryKey: ['userDashboardSummary'] });
     },
   });
 
@@ -213,13 +215,21 @@ export const UserOrderDetailPage: React.FC = () => {
 
             {/* Cancel Button if eligible */}
             {['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'PHARMACY_REVIEW'].includes(order.status) && (
-              <button
-                onClick={() => cancelMutation.mutate()}
-                disabled={cancelMutation.isPending}
-                className="w-full mt-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl transition"
-              >
-                {cancelMutation.isPending ? 'Cancelling...' : 'Cancel Order'}
-              </button>
+              <div className="space-y-2 mt-4">
+                {cancelMutation.isError && (
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-[11px] rounded-xl">
+                    {(cancelMutation.error as any)?.message || 'Failed to cancel order.'}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => cancelMutation.mutate()}
+                  disabled={cancelMutation.isPending}
+                  className="w-full py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl transition disabled:opacity-50"
+                >
+                  {cancelMutation.isPending ? 'Cancelling...' : 'Cancel Order'}
+                </button>
+              </div>
             )}
           </div>
         </div>

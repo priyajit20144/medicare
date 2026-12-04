@@ -6,6 +6,8 @@ import { generateToken, verifyToken } from '../utils/jwt';
 import { ENV } from '../config/env';
 import { User } from '../models/User';
 import { Doctor } from '../models/Doctor';
+import { Appointment } from '../models/Appointment';
+import { Medicine } from '../models/Medicine';
 import { AuditLog } from '../models/AuditLog';
 import { HealthCheckupPackage, HealthCheckupBooking, Test } from '../models/HealthCheckup';
 import { UserMembership } from '../models/Membership';
@@ -536,5 +538,99 @@ describe('Medicare Backend Core Tests', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.success).toBe(false);
+  });
+
+  it('POST /api/email/test blocks unauthenticated requests (401) and non-admins (403)', async () => {
+    const unauthRes = await request(app)
+      .post('/api/email/test')
+      .send({ to: 'test@example.com' });
+    expect(unauthRes.status).toBe(401);
+
+    const mockPatient = {
+      _id: '6abc4033e9e7e2d492854111',
+      email: 'patient@medicare.health',
+      role: 'USER' as const,
+      isActive: true,
+    };
+    vi.spyOn(User, 'findById').mockResolvedValue(mockPatient as any);
+
+    const patientToken = generateToken({
+      userId: mockPatient._id,
+      email: mockPatient.email,
+      role: mockPatient.role,
+    });
+    const forbiddenRes = await request(app)
+      .post('/api/email/test')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ to: 'test@example.com' });
+
+    expect(forbiddenRes.status).toBe(403);
+    expect(forbiddenRes.body.success).toBe(false);
+    expect(forbiddenRes.body.message).toContain('Access denied');
+    vi.restoreAllMocks();
+  });
+
+  it('PATCH /api/appointments/:id/status returns 404 for invalid ObjectId and 403 for another patient', async () => {
+    const mockPatient = {
+      _id: '6abc4033e9e7e2d492854112',
+      email: 'patient2@medicare.health',
+      role: 'USER' as const,
+      isActive: true,
+    };
+    vi.spyOn(User, 'findById').mockResolvedValue(mockPatient as any);
+    const patientToken = generateToken({
+      userId: mockPatient._id,
+      email: mockPatient.email,
+      role: mockPatient.role,
+    });
+
+    const invalidIdRes = await request(app)
+      .patch('/api/appointments/not-an-object-id/status')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ status: 'CANCELLED' });
+
+    expect(invalidIdRes.status).toBe(404);
+
+    vi.spyOn(Appointment, 'findById').mockReturnValue({
+      populate: vi.fn().mockResolvedValue({
+        _id: '6abc4033e9e7e2d492854999',
+        userId: '6abc4033e9e7e2d492854000',
+        doctorId: '6abc4033e9e7e2d492854888',
+        status: 'CONFIRMED',
+      }),
+    } as any);
+    vi.spyOn(Doctor, 'findById').mockResolvedValue({
+      _id: '6abc4033e9e7e2d492854888',
+      userId: '6abc4033e9e7e2d492854777',
+    } as any);
+
+    const unauthorizedRes = await request(app)
+      .patch('/api/appointments/6abc4033e9e7e2d492854999/status')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ status: 'CANCELLED' });
+
+    expect(unauthorizedRes.status).toBe(403);
+    expect(unauthorizedRes.body.success).toBe(false);
+    expect(unauthorizedRes.body.message).toContain('Access denied');
+    vi.restoreAllMocks();
+  });
+
+  it('GET /api/medicines safely handles regex metacharacters in search query without 500', async () => {
+    const queryChain: any = {
+      populate: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([]),
+      then: (resolve: (val: any) => any) => Promise.resolve([]).then(resolve),
+    };
+    vi.spyOn(Medicine, 'find').mockReturnValue(queryChain);
+    vi.spyOn(Medicine, 'countDocuments').mockResolvedValue(0 as any);
+
+    const res = await request(app).get('/api/medicines?search=Ibuprofen+(400mg)');
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    vi.restoreAllMocks();
   });
 });

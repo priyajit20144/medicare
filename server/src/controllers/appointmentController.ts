@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import { Appointment, AppointmentStatus } from '../models/Appointment';
 import { Doctor } from '../models/Doctor';
 import { Notification } from '../models/Notification';
@@ -8,6 +9,7 @@ import { sendSuccess, sendError } from '../utils/response';
 import { logAudit } from '../utils/audit';
 import { emailService } from '../services/emailService';
 import { CURRENCY_CODE } from '../utils/pricing';
+import { escapeRegex } from '../utils/regex';
 
 export async function bookAppointment(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -27,6 +29,11 @@ export async function bookAppointment(req: Request, res: Response, next: NextFun
 
     if (!doctorId || !date || !timeSlot || !patientName || !patientPhone) {
       sendError(res, 'Please provide doctor, date, time slot, patient name, and phone number.', 400);
+      return;
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(String(doctorId))) {
+      sendError(res, 'Doctor is currently not available for bookings.', 404);
       return;
     }
 
@@ -217,6 +224,11 @@ export async function getAppointmentById(req: Request, res: Response, next: Next
     const user = req.user as IUser;
     const { id } = req.params;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Appointment not found', 404);
+      return;
+    }
+
     const appointment = await Appointment.findById(id).populate('doctorId');
     if (!appointment) {
       sendError(res, 'Appointment not found', 404);
@@ -225,8 +237,9 @@ export async function getAppointmentById(req: Request, res: Response, next: Next
 
     // Ownership check: patient, assigned doctor, or admin
     const isPatient = appointment.userId.toString() === user._id.toString();
-    const doctor = await Doctor.findById(appointment.doctorId);
-    const isDoctor = doctor && doctor.userId && doctor.userId.toString() === user._id.toString();
+    const docId = (appointment.doctorId as any)?._id || appointment.doctorId;
+    const doctor = docId ? await Doctor.findById(docId) : null;
+    const isDoctor = Boolean(doctor && doctor.userId && doctor.userId.toString() === user._id.toString());
     const isAdmin = user.role === 'ADMIN';
 
     if (!isPatient && !isDoctor && !isAdmin) {
@@ -246,10 +259,34 @@ export async function updateAppointmentStatus(req: Request, res: Response, next:
     const { id } = req.params;
     const { status, notes, meetingLink, prescriptionGiven } = req.body;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Appointment not found', 404);
+      return;
+    }
+
     const appointment = await Appointment.findById(id).populate('doctorId');
     if (!appointment) {
       sendError(res, 'Appointment not found', 404);
       return;
+    }
+
+    const isPatient = appointment.userId.toString() === user._id.toString();
+    const docId = (appointment.doctorId as any)?._id || appointment.doctorId;
+    const doctor = docId ? await Doctor.findById(docId) : null;
+    const isAssignedDoctor = Boolean(doctor && doctor.userId && doctor.userId.toString() === user._id.toString());
+    const isAdmin = user.role === 'ADMIN';
+
+    if (!isPatient && !isAssignedDoctor && !isAdmin) {
+      sendError(res, 'Access denied. You are not authorized to update this appointment.', 403);
+      return;
+    }
+
+    // Patients may only cancel their own appointment
+    if (isPatient && !isAssignedDoctor && !isAdmin) {
+      if (status !== 'CANCELLED' || meetingLink !== undefined || prescriptionGiven !== undefined) {
+        sendError(res, 'Patients can only cancel their own appointments.', 403);
+        return;
+      }
     }
 
     if (status) appointment.status = status as AppointmentStatus;
@@ -311,7 +348,7 @@ export async function getAllAppointments(req: Request, res: Response, next: Next
     if (status) query.status = status;
     if (date) query.date = String(date);
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
+      const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [{ appointmentNumber: searchRegex }, { patientName: searchRegex }];
     }
 

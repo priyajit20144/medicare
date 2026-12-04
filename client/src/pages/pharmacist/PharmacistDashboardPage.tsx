@@ -14,7 +14,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { api } from '../../api/client';
+import { api, downloadAuthenticatedFile } from '../../api/client';
 import { Prescription, Medicine } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { LoadingState } from '../../components/common/LoadingState';
@@ -29,6 +29,17 @@ export const PharmacistDashboardPage: React.FC = () => {
   const [reviewStatus, setReviewStatus] = useState<'APPROVED' | 'REJECTED' | 'CLARIFICATION_REQUIRED'>('APPROVED');
   const [reviewNotes, setReviewNotes] = useState('');
   const [recommendedMedicines, setRecommendedMedicines] = useState<any[]>([]);
+
+  const [reviewError, setReviewError] = useState('');
+
+  const handleDownloadRxFile = async (rxId: string, filename: string, originalName: string) => {
+    setReviewError('');
+    try {
+      await downloadAuthenticatedFile(`/prescriptions/${rxId}/files/${encodeURIComponent(filename)}`, originalName || filename);
+    } catch (err: any) {
+      setReviewError(err?.message || 'Unable to download attachment.');
+    }
+  };
 
   // Fetch prescription queue
   const { data: queueData, isLoading } = useQuery({
@@ -50,7 +61,12 @@ export const PharmacistDashboardPage: React.FC = () => {
     mutationFn: ({ id, body }: { id: string; body: any }) => api.patch(`/prescriptions/${id}/review`, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pharmacistQueue'] });
+      queryClient.invalidateQueries({ queryKey: ['myPrescriptions'] });
+      setReviewError('');
       setActivePrescription(null);
+    },
+    onError: (err: any) => {
+      setReviewError(err?.message || 'Could not submit prescription review.');
     },
   });
 
@@ -216,16 +232,15 @@ export const PharmacistDashboardPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-slate-400 font-semibold mr-1">Attached Files:</span>
                 {rx.files?.map((f, idx) => (
-                  <a
+                  <button
                     key={idx}
-                    href={`/api/prescriptions/${rx._id}/files/${f.filename}`}
-                    target="_blank"
-                    rel="noreferrer"
+                    type="button"
+                    onClick={() => handleDownloadRxFile(rx._id, f.filename, f.originalName)}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition"
                   >
                     <Download className="w-3.5 h-3.5 text-emerald-600" />
                     <span>{f.originalName}</span>
-                  </a>
+                  </button>
                 ))}
               </div>
             </div>
@@ -255,20 +270,26 @@ export const PharmacistDashboardPage: React.FC = () => {
             </div>
 
             <form onSubmit={submitReview} className="space-y-6 text-xs">
+              {reviewError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{reviewError}</span>
+                </div>
+              )}
+
               {/* Document Download Link */}
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                 <span className="font-bold text-slate-800 block">Uploaded Documents</span>
                 <div className="flex flex-wrap gap-2">
                   {activePrescription.files?.map((f, idx) => (
-                    <a
+                    <button
                       key={idx}
-                      href={`/api/prescriptions/${activePrescription._id}/files/${f.filename}`}
-                      target="_blank"
-                      rel="noreferrer"
+                      type="button"
+                      onClick={() => handleDownloadRxFile(activePrescription._id, f.filename, f.originalName)}
                       className="px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold text-emerald-700 hover:bg-emerald-50 transition inline-flex items-center gap-1.5 shadow-sm"
                     >
                       <Download className="w-3.5 h-3.5" /> View/Download {f.originalName}
-                    </a>
+                    </button>
                   ))}
                 </div>
               </div>

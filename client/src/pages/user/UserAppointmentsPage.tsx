@@ -81,7 +81,11 @@ export const UserAppointmentsPage: React.FC = () => {
                   <div className="flex items-center gap-3">
                     <img
                       src={apt.doctorId?.avatar || 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=150'}
-                      alt=""
+                      alt={apt.doctorId?.name || 'Doctor'}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = 'https://images.unsplash.com/photo-1594824813511-19d452093e9a?auto=format&fit=crop&q=80&w=150';
+                      }}
                       className="w-12 h-12 rounded-2xl object-cover border border-slate-100 flex-shrink-0"
                     />
                     <div>

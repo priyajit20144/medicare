@@ -43,6 +43,7 @@ import { UserPrescriptionsPage } from './pages/user/UserPrescriptionsPage';
 import { UserAppointmentsPage } from './pages/user/UserAppointmentsPage';
 import { UserCheckupsPage } from './pages/user/UserCheckupsPage';
 import { UserMembershipPage } from './pages/user/UserMembershipPage';
+import { UserAddressesPage } from './pages/user/UserAddressesPage';
 import { UserNotificationsPage } from './pages/user/UserNotificationsPage';
 import { UserProfilePage } from './pages/user/UserProfilePage';
 
@@ -144,6 +145,7 @@ export const App: React.FC = () => {
             <Route path="appointments" element={<UserAppointmentsPage />} />
             <Route path="health-checkups" element={<UserCheckupsPage />} />
             <Route path="membership" element={<UserMembershipPage />} />
+            <Route path="addresses" element={<UserAddressesPage />} />
             <Route path="notifications" element={<UserNotificationsPage />} />
             <Route path="profile" element={<UserProfilePage />} />
             <Route path="settings" element={<UserProfilePage />} />

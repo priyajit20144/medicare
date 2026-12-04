@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import { MembershipPlan, UserMembership } from '../models/Membership';
 import { Notification } from '../models/Notification';
 import { User, IUser } from '../models/User';
@@ -53,6 +54,11 @@ export async function subscribeMembership(req: Request, res: Response, next: Nex
   try {
     const user = req.user as IUser;
     const { planId, autoRenew = true } = req.body;
+
+    if (!planId || !mongoose.Types.ObjectId.isValid(String(planId))) {
+      sendError(res, 'Membership plan not found or no longer active.', 404);
+      return;
+    }
 
     const plan = await MembershipPlan.findById(planId);
     if (!plan || !plan.isActive) {
@@ -238,6 +244,11 @@ export async function updateMembershipStatus(req: Request, res: Response, next: 
     const { id } = req.params;
     const { status, extendMonths, notes } = req.body;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'User membership not found', 404);
+      return;
+    }
+
     const membership = await UserMembership.findById(id).populate('userId', 'fullName email');
     if (!membership) {
       sendError(res, 'User membership not found', 404);
@@ -289,6 +300,11 @@ export async function adjustMembershipCheckupBenefit(
   try {
     const { id } = req.params;
     const { benefitKey = 'free_annual_checkup', usedCount, maxLimit, reason } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'User membership not found', 404);
+      return;
+    }
 
     const membership = await UserMembership.findById(id).populate('userId', 'fullName email');
     if (!membership) {
@@ -425,6 +441,11 @@ export async function updateMembershipPlan(req: Request, res: Response, next: Ne
     const { id } = req.params;
     const { name, description, price, discountPrice, durationMonths, features, benefitsConfig, isActive } =
       req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      sendError(res, 'Membership plan not found', 404);
+      return;
+    }
 
     const plan = await MembershipPlan.findById(id);
     if (!plan) {

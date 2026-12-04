@@ -99,6 +99,10 @@ export const CartDrawer: React.FC = () => {
                           <img
                             src={image}
                             alt={title}
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=400';
+                            }}
                             className="w-full h-full object-cover"
                           />
                         ) : (

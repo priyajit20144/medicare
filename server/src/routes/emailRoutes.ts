@@ -2,8 +2,12 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { emailService } from '../services/emailService';
 import { ENV } from '../config/env';
+import { authenticate, requireRole } from '../middleware/auth';
 
 const router = Router();
+
+// Restrict SMTP status & email relay diagnostics to authenticated Administrators
+router.use(authenticate, requireRole('ADMIN'));
 
 // Validation schema for test/custom email
 const sendMailSchema = z.object({

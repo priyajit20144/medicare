@@ -92,6 +92,10 @@ export const FacilityDetailPage: React.FC = () => {
           <img
             src={facility.image || 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&q=80&w=600'}
             alt={facility.name}
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&q=80&w=600';
+            }}
             className="w-full h-full object-cover"
           />
         </div>

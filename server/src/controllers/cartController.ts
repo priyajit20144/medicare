@@ -5,6 +5,7 @@ import { Medicine } from '../models/Medicine';
 import { IUser } from '../models/User';
 import { sendSuccess, sendError } from '../utils/response';
 import { calculateOrderBreakdownINR } from '../utils/pricing';
+import { escapeRegex } from '../utils/regex';
 
 export async function getCart(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -71,11 +72,12 @@ export async function addToCart(req: Request, res: Response, next: NextFunction)
       medicine = await Medicine.findById(medicineId);
     }
     if (!medicine) {
+      const medIdentifier = String(medicineId).trim();
       medicine = await Medicine.findOne({
         $or: [
-          { slug: medicineId },
-          { sku: medicineId },
-          { name: new RegExp(`^${medicineId.replace(/[-_]/g, ' ')}$`, 'i') },
+          { slug: medIdentifier },
+          { sku: medIdentifier },
+          { name: new RegExp(`^${escapeRegex(medIdentifier.replace(/[-_]/g, ' '))}$`, 'i') },
         ],
       });
     }
