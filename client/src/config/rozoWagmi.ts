@@ -16,10 +16,10 @@ export function createMedicareWagmiConfig() {
       ssr: false,
       ...(rozoClientConfig.baseRpcUrl
         ? {
-          transports: {
-            [base.chainId]: http(rozoClientConfig.baseRpcUrl),
-          },
-        }
+            transports: {
+              [base.chainId]: http(rozoClientConfig.baseRpcUrl),
+            },
+          }
         : {}),
     })
   );
