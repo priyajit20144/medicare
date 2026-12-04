@@ -27,6 +27,8 @@ import adminRoutes from './routes/adminRoutes';
 import reviewRoutes from './routes/reviewRoutes';
 import emailRoutes from './routes/emailRoutes';
 import contactRoutes from './routes/contactRoutes';
+import paymentRoutes from './routes/paymentRoutes';
+import rozoWebhookRouter from './routes/rozoWebhookRoute';
 
 export const app = express();
 
@@ -52,7 +54,11 @@ app.use(
   })
 );
 
-// Body parsing with safe size limits
+// Mount ROZO webhook route BEFORE ordinary express.json() so signature verification
+// always runs on untouched raw bytes prior to JSON parsing.
+app.use('/api/payments', rozoWebhookRouter);
+
+// Body parsing with safe size limits for standard JSON endpoints
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -67,6 +73,7 @@ const apiLimiter = rateLimit({
   max: isDev ? 1000 : 200,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.originalUrl.startsWith('/api/payments/rozo/webhook'),
   message: {
     success: false,
     message: 'Too many requests created from this IP, please try again after 15 minutes.',
@@ -115,6 +122,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/email', emailRoutes);
 app.use('/api/contact', contactRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // 404 handler for undefined routes
 app.use('*', (req, res) => {

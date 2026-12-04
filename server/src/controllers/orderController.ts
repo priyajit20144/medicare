@@ -1,16 +1,20 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { Order, OrderStatus } from '../models/Order';
-import { Cart } from '../models/Cart';
+import { Payment } from '../models/Payment';
 import { Medicine } from '../models/Medicine';
-import { Prescription } from '../models/Prescription';
 import { Notification } from '../models/Notification';
 import { User, IUser } from '../models/User';
 import { paymentService } from '../services/paymentService';
+import { reconcileExpiredRozoPayments } from '../services/rozoVerificationService';
+import {
+  OrderPreparationError,
+  prepareValidatedOrder,
+} from '../services/orderCalculationService';
 import { emailService } from '../services/emailService';
 import { sendSuccess, sendError } from '../utils/response';
 import { logAudit } from '../utils/audit';
-import { calculateOrderBreakdownINR, CURRENCY_CODE, formatINR } from '../utils/pricing';
+import { CURRENCY_CODE, formatINR } from '../utils/pricing';
 import { escapeRegex } from '../utils/regex';
 
 export async function createOrder(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -18,130 +22,56 @@ export async function createOrder(req: Request, res: Response, next: NextFunctio
     const user = req.user as IUser;
     const { shippingAddress, prescriptionId, paymentMethod = 'mock', notes, items } = req.body;
 
-    if (!shippingAddress || !shippingAddress.fullName || !shippingAddress.addressLine1 || !shippingAddress.city) {
-      sendError(res, 'Please provide a valid delivery address with full name, address, and city.', 400);
-      return;
-    }
-
-    let cart = await Cart.findOne({ userId: user._id }).populate('items.medicineId');
-
-    // Resilient fallback: If database cart was desynchronized or empty, populate from client items
-    if ((!cart || cart.items.length === 0) && Array.isArray(items) && items.length > 0) {
-      if (!cart) cart = new Cart({ userId: user._id, items: [] });
-      for (const itm of items) {
-        let medicine = null;
-        const medIdStr = itm.medicineId || itm._id || itm.id || itm.slug;
-        if (medIdStr && mongoose.Types.ObjectId.isValid(medIdStr)) {
-          medicine = await Medicine.findById(medIdStr);
-        }
-        if (!medicine && medIdStr) {
-          medicine = await Medicine.findOne({
-            $or: [{ slug: medIdStr }, { sku: medIdStr }],
-          });
-        }
-        if (medicine) {
-          cart.items.push({
-            medicineId: medicine._id,
-            quantity: Number(itm.quantity) || 1,
-            price: medicine.price,
-            discountPrice: medicine.discountPrice,
-          });
-        }
-      }
-      await cart.save();
-      cart = await Cart.findOne({ userId: user._id }).populate('items.medicineId');
-    }
-
-    if (!cart || cart.items.length === 0) {
-      sendError(res, 'Your cart is empty. Please add items before checking out.', 400);
-      return;
-    }
-
-    let subtotal = 0;
-    let totalDiscount = 0;
-    let prescriptionRequired = false;
-    const orderItems: any[] = [];
-
-    // Verify stock and prepare items
-    for (const item of cart.items as any[]) {
-      const med = item.medicineId;
-      if (!med) continue;
-
-      if (med.stock < item.quantity) {
-        sendError(res, `Medicine "${med.name}" has only ${med.stock} units left in stock.`, 400);
-        return;
-      }
-
-      if (med.requiresPrescription) {
-        prescriptionRequired = true;
-      }
-
-      const unitPrice = med.discountPrice || med.price;
-      subtotal += med.price * item.quantity;
-      totalDiscount += (med.price - unitPrice) * item.quantity;
-
-      orderItems.push({
-        medicineId: med._id,
-        name: med.name,
-        sku: med.sku,
-        image: med.images?.[0] || '',
-        quantity: item.quantity,
-        price: med.price,
-        discountPrice: med.discountPrice,
-        requiresPrescription: med.requiresPrescription,
+    let prepared;
+    try {
+      prepared = await prepareValidatedOrder(user, {
+        shippingAddress,
+        prescriptionId,
+        items,
       });
-    }
-
-    // Prescription validation: If any item requires a prescription, ensure user attached an APPROVED or valid prescription
-    let prescriptionStatus: 'NOT_REQUIRED' | 'ATTACHED' | 'VERIFIED' = 'NOT_REQUIRED';
-    if (prescriptionRequired) {
-      if (!prescriptionId || !mongoose.Types.ObjectId.isValid(String(prescriptionId))) {
-        sendError(
-          res,
-          'Your order contains prescription medication. Please attach a valid prescription to proceed.',
-          400
-        );
+    } catch (err: any) {
+      if (err instanceof OrderPreparationError) {
+        sendError(res, err.message, err.statusCode);
         return;
       }
-
-      const prescription = await Prescription.findOne({
-        _id: prescriptionId,
-        userId: user._id,
-      });
-
-      if (!prescription) {
-        sendError(res, 'Selected prescription record not found or does not belong to your account.', 404);
-        return;
-      }
-
-      if (prescription.status === 'APPROVED') {
-        prescriptionStatus = 'VERIFIED';
-      } else {
-        prescriptionStatus = 'ATTACHED';
-      }
+      throw err;
     }
 
     const {
+      cart,
+      orderItems,
       subtotal: cleanSubtotal,
       discount: cleanDiscount,
       deliveryFee,
       tax,
       total,
-    } = calculateOrderBreakdownINR(subtotal, totalDiscount);
+      prescriptionRequired,
+      prescriptionStatus,
+    } = prepared;
 
     const orderNumber = `ORD-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Process payment through abstraction layer
-    const paymentResult = await paymentService.createPayment({
-      amount: total,
-      currency: CURRENCY_CODE,
-      description: `Medicare Order ${orderNumber}`,
-      customer: {
-        name: user.fullName,
-        email: user.email,
-        phone: user.phone,
-      },
-    });
+    // Preserve COD vs existing Sandbox / payment provider abstraction (e.g. Cashfree / Sandbox)
+    const normalizedMethod = String(paymentMethod || 'mock').toLowerCase();
+    let paymentResult;
+    if (normalizedMethod === 'cod') {
+      paymentResult = {
+        provider: 'cod',
+        status: 'PENDING' as const,
+        transactionId: `COD-${orderNumber}`,
+      };
+    } else {
+      paymentResult = await paymentService.createPayment({
+        amount: total,
+        currency: CURRENCY_CODE,
+        description: `Medicare Order ${orderNumber}`,
+        customer: {
+          name: user.fullName,
+          email: user.email,
+          phone: user.phone,
+        },
+      });
+    }
 
     // Determine initial order status
     let initialStatus: OrderStatus = 'PROCESSING';
@@ -221,13 +151,34 @@ export async function createOrder(req: Request, res: Response, next: NextFunctio
   }
 }
 
+function enrichOrderWithRozoPayments(orderDoc: any, paymentsForOrder: any[] = []) {
+  const plain = typeof orderDoc?.toObject === 'function' ? orderDoc.toObject() : { ...orderDoc };
+  const sorted = [...paymentsForOrder].sort(
+    (a, b) => Number(b?.attemptNumber || 1) - Number(a?.attemptNumber || 1)
+  );
+  const latestPayment = sorted[0] || null;
+  const canRetryPayment =
+    plain?.payment?.provider === 'rozo' &&
+    plain?.status === 'PENDING_PAYMENT' &&
+    Boolean(latestPayment && ['FAILED', 'EXPIRED'].includes(latestPayment.status));
+
+  return {
+    ...plain,
+    latestPayment,
+    paymentAttempts: sorted,
+    canRetryPayment,
+  };
+}
+
 export async function getUserOrders(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const user = req.user as IUser;
-    const { status, page = 1, limit = 10 } = req.query;
+    const { status, paymentProvider, paymentStatus, page = 1, limit = 10 } = req.query;
 
     const query: any = { userId: user._id };
     if (status) query.status = status;
+    if (paymentProvider) query['payment.provider'] = String(paymentProvider).toLowerCase();
+    if (paymentStatus) query['payment.status'] = String(paymentStatus).toUpperCase();
 
     const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
     const limitNum = Math.min(50, Math.max(1, parseInt(String(limit), 10) || 10));
@@ -238,8 +189,30 @@ export async function getUserOrders(req: Request, res: Response, next: NextFunct
       Order.countDocuments(query),
     ]);
 
+    const rozoOrderIds = orders
+      .filter((o: any) => o?.payment?.provider === 'rozo')
+      .map((o: any) => o._id);
+
+    const paymentsByOrderId = new Map<string, any[]>();
+    if (rozoOrderIds.length > 0) {
+      const paymentDocs = await Payment.find({
+        userId: user._id,
+        orderId: { $in: rozoOrderIds },
+      }).sort({ attemptNumber: -1 });
+
+      for (const p of paymentDocs) {
+        const key = String(p.orderId);
+        if (!paymentsByOrderId.has(key)) paymentsByOrderId.set(key, []);
+        paymentsByOrderId.get(key)!.push(p);
+      }
+    }
+
+    const enrichedOrders = orders.map((o: any) =>
+      enrichOrderWithRozoPayments(o, paymentsByOrderId.get(String(o._id)) || [])
+    );
+
     sendSuccess(res, {
-      orders,
+      orders: enrichedOrders,
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -262,7 +235,7 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
       return;
     }
 
-    const order = await Order.findById(id).populate('prescriptionId');
+    let order = await Order.findById(id).populate('prescriptionId');
     if (!order) {
       sendError(res, 'Order not found', 404);
       return;
@@ -277,7 +250,24 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
       return;
     }
 
-    sendSuccess(res, order);
+    let paymentAttempts: any[] = [];
+    if (order.payment?.provider === 'rozo') {
+      if (order.status === 'PENDING_PAYMENT') {
+        await reconcileExpiredRozoPayments({
+          orderId: order._id,
+          actorId: user._id.toString(),
+        }).catch(() => {});
+        const refreshed = await Order.findById(id).populate('prescriptionId');
+        if (refreshed) order = refreshed;
+      }
+
+      paymentAttempts = await Payment.find({
+        orderId: order._id,
+        ...(isStaff ? {} : { userId: user._id }),
+      }).sort({ attemptNumber: -1 });
+    }
+
+    sendSuccess(res, enrichOrderWithRozoPayments(order, paymentAttempts));
   } catch (error) {
     next(error);
   }
@@ -339,13 +329,25 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
 
 export async function getAllOrders(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { status, search, page = 1, limit = 15 } = req.query;
+    const { status, paymentProvider, search, page = 1, limit = 15 } = req.query;
 
     const query: any = {};
     if (status) query.status = status;
+    if (paymentProvider) query['payment.provider'] = String(paymentProvider).toLowerCase();
     if (search) {
       const searchRegex = new RegExp(escapeRegex(String(search).trim()), 'i');
-      query.$or = [{ orderNumber: searchRegex }, { 'shippingAddress.fullName': searchRegex }];
+      const matchedUsers = await User.find({
+        $or: [{ fullName: searchRegex }, { email: searchRegex }, { phone: searchRegex }],
+      })
+        .select('_id')
+        .limit(50);
+      const matchedUserIds = matchedUsers.map((u) => u._id);
+      query.$or = [
+        { orderNumber: searchRegex },
+        { 'shippingAddress.fullName': searchRegex },
+        { 'payment.rozoPaymentId': searchRegex },
+        ...(matchedUserIds.length > 0 ? [{ userId: { $in: matchedUserIds } }] : []),
+      ];
     }
 
     const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
@@ -357,8 +359,28 @@ export async function getAllOrders(req: Request, res: Response, next: NextFuncti
       Order.countDocuments(query),
     ]);
 
+    const rozoOrderIds = orders
+      .filter((o: any) => o?.payment?.provider === 'rozo')
+      .map((o: any) => o._id);
+
+    const paymentsByOrderId = new Map<string, any[]>();
+    if (rozoOrderIds.length > 0) {
+      const paymentDocs = await Payment.find({
+        orderId: { $in: rozoOrderIds },
+      }).sort({ attemptNumber: -1 });
+      for (const p of paymentDocs) {
+        const key = String(p.orderId);
+        if (!paymentsByOrderId.has(key)) paymentsByOrderId.set(key, []);
+        paymentsByOrderId.get(key)!.push(p);
+      }
+    }
+
+    const enrichedOrders = orders.map((o: any) =>
+      enrichOrderWithRozoPayments(o, paymentsByOrderId.get(String(o._id)) || [])
+    );
+
     sendSuccess(res, {
-      orders,
+      orders: enrichedOrders,
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -374,7 +396,7 @@ export async function getAllOrders(req: Request, res: Response, next: NextFuncti
 export async function updateOrderStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
-    const { status, trackingNumber, notes } = req.body;
+    const { status, trackingNumber, notes, paymentStatus } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       sendError(res, 'Order not found', 404);
@@ -387,34 +409,88 @@ export async function updateOrderStatus(req: Request, res: Response, next: NextF
       return;
     }
 
+    const fulfillmentOrPaidStatuses = [
+      'PAID',
+      'PROCESSING',
+      'PHARMACY_REVIEW',
+      'READY_TO_SHIP',
+      'SHIPPED',
+      'DELIVERED',
+    ];
+
+    if (
+      order.payment?.provider === 'rozo' &&
+      ((status && fulfillmentOrPaidStatuses.includes(String(status).toUpperCase())) ||
+        ['PAID', 'COMPLETED'].includes(String(paymentStatus || '').toUpperCase()))
+    ) {
+      const verifiedPayment = await Payment.findOne({
+        orderId: order._id,
+        status: 'PAID',
+        verifiedAt: { $exists: true },
+      });
+
+      if (!verifiedPayment || !['COMPLETED', 'PAID'].includes(String(order.payment?.status || ''))) {
+        await logAudit({
+          req,
+          action: 'ADMIN_UNVERIFIED_PAYMENT_OVERRIDE_BLOCKED',
+          resourceType: 'Order',
+          resourceId: order._id.toString(),
+          metadata: {
+            orderNumber: order.orderNumber,
+            currentOrderStatus: order.status,
+            currentPaymentStatus: order.payment?.status,
+            attemptedOrderStatus: status,
+            attemptedPaymentStatus: paymentStatus,
+          },
+        });
+        sendError(
+          res,
+          'Security policy violation: Cannot mark an unverified ROZO cryptocurrency payment as PAID or advance order fulfillment.',
+          403
+        );
+        return;
+      }
+    }
+
+    const previousStatus = order.status;
     if (status) order.status = status;
-    if (trackingNumber) order.trackingNumber = trackingNumber;
-    if (notes) order.notes = notes;
+    if (trackingNumber !== undefined) order.trackingNumber = trackingNumber;
+    if (notes !== undefined) order.notes = notes;
 
     await order.save();
 
+    const effectiveLabel = String(status || order.status).replace(/_/g, ' ');
     await Notification.create({
       userId: order.userId,
       type: 'ORDER',
-      title: `Order Status: ${status.replace(/_/g, ' ')}`,
-      message: `Your order #${order.orderNumber} is now marked as ${status.replace(/_/g, ' ')}.`,
+      title: `Order Status: ${effectiveLabel}`,
+      message: `Your order #${order.orderNumber} is now marked as ${effectiveLabel}.`,
       link: `/user/orders/${order._id}`,
     });
 
     await logAudit({
       req,
-      action: 'ORDER_STATUS_UPDATED',
+      action:
+        status && ['PAID', 'REFUNDED', 'CANCELLED'].includes(String(status).toUpperCase())
+          ? 'ADMIN_FINANCIAL_ORDER_STATUS_UPDATED'
+          : 'ORDER_STATUS_UPDATED',
       resourceType: 'Order',
       resourceId: order._id.toString(),
-      metadata: { newStatus: status, trackingNumber },
+      metadata: {
+        orderNumber: order.orderNumber,
+        previousStatus,
+        newStatus: order.status,
+        paymentProvider: order.payment?.provider,
+        trackingNumber: order.trackingNumber,
+      },
     });
 
     // Send order status update email
     User.findById(order.userId).then((u) => {
-      if (u) emailService.sendOrderStatusEmail(u.email, order.orderNumber, status, order.trackingNumber).catch(() => {});
+      if (u) emailService.sendOrderStatusEmail(u.email, order.orderNumber, order.status, order.trackingNumber).catch(() => {});
     }).catch(() => {});
 
-    sendSuccess(res, order, `Order status updated to ${status}`);
+    sendSuccess(res, order, `Order status updated to ${order.status}`);
   } catch (error) {
     next(error);
   }

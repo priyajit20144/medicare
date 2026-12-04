@@ -36,14 +36,31 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('react') || id.includes('react-dom') || id.includes('react-router')) {
+            if (
+              id.includes('/node_modules/react/') ||
+              id.includes('/node_modules/react-dom/') ||
+              id.includes('/node_modules/react-router') ||
+              id.includes('/node_modules/scheduler/')
+            ) {
               return 'vendor-react';
             }
-            if (id.includes('lucide-react')) {
+            if (id.includes('/node_modules/lucide-react/')) {
               return 'vendor-icons';
             }
-            if (id.includes('framer-motion')) {
+            if (id.includes('/node_modules/framer-motion/')) {
               return 'vendor-motion';
+            }
+            if (
+              id.includes('@rozoai') ||
+              id.includes('wagmi') ||
+              id.includes('viem') ||
+              id.includes('@creit.tech') ||
+              id.includes('@stellar') ||
+              id.includes('@solana') ||
+              id.includes('@reown') ||
+              id.includes('@walletconnect')
+            ) {
+              return 'vendor-web3';
             }
             if (id.includes('@tanstack') || id.includes('zustand') || id.includes('zod')) {
               return 'vendor-state';

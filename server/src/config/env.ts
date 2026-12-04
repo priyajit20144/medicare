@@ -34,6 +34,25 @@ export const ENV = {
   AUTH0_DOMAIN: process.env.AUTH0_DOMAIN || '',
   AUTH0_ISSUER_URL: process.env.AUTH0_ISSUER_URL || (process.env.AUTH0_DOMAIN ? `https://${process.env.AUTH0_DOMAIN}/` : ''),
   AUTH0_API_ID: process.env.AUTH0_API_ID || '6abc42caa9ce5f0ef7176151',
+  // ROZO Intent Pay (Server-side secret credentials & Base USDC default settlement)
+  ROZO_API_BASE_URL:
+    process.env.ROZO_API_BASE_URL || 'https://intentapiv4.rozo.ai/functions/v1/payment-api',
+  ROZO_APP_ID: process.env.ROZO_APP_ID || 'rozoSandbox',
+  ROZO_API_KEY: process.env.ROZO_API_KEY || '',
+  ROZO_WEBHOOK_SECRET: process.env.ROZO_WEBHOOK_SECRET || '',
+  ROZO_MERCHANT_WALLET: process.env.ROZO_MERCHANT_WALLET || '',
+  ROZO_SETTLEMENT_CHAIN_ID: parseInt(process.env.ROZO_SETTLEMENT_CHAIN_ID || '8453', 10),
+  ROZO_SETTLEMENT_TOKEN:
+    process.env.ROZO_SETTLEMENT_TOKEN || '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  ROZO_ALLOWED_SETTLEMENT_ROUTES:
+    process.env.ROZO_ALLOWED_SETTLEMENT_ROUTES ||
+    '8453:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  ROZO_ALLOWED_PAYIN_CHAINS: process.env.ROZO_ALLOWED_PAYIN_CHAINS || '',
+  ROZO_WEBHOOK_TOLERANCE_SECONDS: parseInt(
+    process.env.ROZO_WEBHOOK_TOLERANCE_SECONDS || '300',
+    10
+  ),
+  ROZO_INR_PER_USD_FALLBACK: Number(process.env.ROZO_INR_PER_USD_FALLBACK || '85'),
 };
 
 export const isDev = ENV.NODE_ENV === 'development';

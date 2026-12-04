@@ -13,8 +13,11 @@ import {
   Clock,
   Video,
   ExternalLink,
+  Coins,
+  ShieldCheck,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { getBlockExplorerTxUrl, getChainDisplayName } from '../../config/rozo';
 import { useAuthStore } from '../../store/authStore';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { LoadingState } from '../../components/common/LoadingState';
@@ -35,6 +38,7 @@ export const UserDashboardPage: React.FC = () => {
 
   const metrics = summaryData?.metrics || {};
   const recentOrders = summaryData?.recentOrders || [];
+  const recentPayments = summaryData?.recentPayments || [];
   const upcomingAppointments = summaryData?.upcomingAppointments || [];
   const recentPrescriptions = summaryData?.recentPrescriptions || [];
   const activeMembership = summaryData?.activeMembership;
@@ -227,31 +231,141 @@ export const UserDashboardPage: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-3">
-              {recentOrders.map((ord: any) => (
-                <Link
-                  key={ord._id}
-                  to={`/user/orders/${ord._id}`}
-                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3 text-xs hover:bg-slate-100/70 transition block"
-                >
-                  <div>
-                    <span className="font-bold text-slate-900 block">{ord.orderNumber}</span>
-                    <span className="text-[11px] text-slate-400">
-                      {ord.items?.length || 0} items • {formatINR(ord.total)}
-                    </span>
-                  </div>
+              {recentOrders.map((ord: any) => {
+                const isRozo = ord.payment?.provider === 'rozo';
+                const pmt = ord.latestPayment;
+                const pmtStatus = pmt?.status || ord.payment?.status;
+                const sourceTx = pmt?.paymentTxHash || ord.payment?.paymentTxHash;
+                const payoutTx = pmt?.settlementTxHash || ord.payment?.settlementTxHash;
+                const usdcAmt = pmt?.paidUsdcAmount || pmt?.quotedUsdcAmount || ord.payment?.quotedUsdcAmount;
+                const networkName = pmt?.blockchainNetwork || getChainDisplayName(pmt?.chainId || ord.payment?.chainId);
+                const pmtDate = pmt?.paidAt || pmt?.verifiedAt || pmt?.paymentCreatedAt || ord.createdAt;
 
-                  <div className="text-right">
-                    <StatusBadge status={ord.status} size="sm" />
-                    <span className="text-[10px] text-slate-400 block mt-1">
-                      {new Date(ord.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                </Link>
-              ))}
+                return (
+                  <Link
+                    key={ord._id}
+                    to={`/user/orders/${ord._id}`}
+                    className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2 text-xs hover:bg-slate-100/70 transition block"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900">{ord.orderNumber}</span>
+                          {isRozo ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100/80 text-emerald-800">
+                              <Coins className="w-3 h-3" /> ROZO Pay
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700 uppercase">
+                              {ord.payment?.provider || 'COD'}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-500 block mt-0.5">
+                          {ord.items?.length || 0} items • {formatINR(ord.total)}
+                          {isRozo && usdcAmt ? ` (${usdcAmt} USDC • ${networkName})` : ''}
+                        </span>
+                      </div>
+
+                      <div className="text-right space-y-1">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <StatusBadge status={ord.status} size="sm" />
+                          {isRozo && pmtStatus && <StatusBadge status={pmtStatus} size="sm" />}
+                        </div>
+                        <span className="text-[10px] text-slate-400 block">
+                          {new Date(pmtDate).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    {isRozo && (sourceTx || payoutTx) && (
+                      <div className="pt-1.5 border-t border-slate-200/70 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-500 font-mono">
+                        {sourceTx && <span>Pay-In: {sourceTx.slice(0, 10)}...{sourceTx.slice(-4)}</span>}
+                        {payoutTx && <span className="text-emerald-700 font-semibold">Settlement: {payoutTx.slice(0, 10)}...{payoutTx.slice(-4)}</span>}
+                      </div>
+                    )}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
+
+      {/* Recent ROZO Cryptocurrency Payment Records */}
+      {recentPayments.length > 0 && (
+        <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Coins className="w-4 h-4 text-emerald-600" /> ROZO Cryptocurrency Payments
+            </h2>
+            <Link to="/user/orders?paymentProvider=rozo" className="text-xs font-semibold text-emerald-600 hover:underline">
+              View All Crypto Orders
+            </Link>
+          </div>
+
+          <div className="space-y-3">
+            {recentPayments.map((pmt: any) => {
+              const ordObj = typeof pmt.orderId === 'object' && pmt.orderId !== null ? pmt.orderId : null;
+              const orderIdStr = ordObj?._id || pmt.orderId;
+              const orderStatus = ordObj?.status || 'PENDING_PAYMENT';
+              const payinUrl = getBlockExplorerTxUrl(pmt.sourceChainId || pmt.chainId, pmt.paymentTxHash);
+              const payoutUrl = getBlockExplorerTxUrl(pmt.chainId, pmt.settlementTxHash);
+
+              return (
+                <div
+                  key={pmt._id}
+                  className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-slate-900">
+                        {ordObj?.orderNumber || pmt.orderNumber}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 inline-flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3" /> ROZO Pay
+                      </span>
+                      <StatusBadge status={pmt.status} size="sm" />
+                      <StatusBadge status={orderStatus} size="sm" />
+                    </div>
+                    <p className="text-slate-600">
+                      <strong>{formatINR(pmt.originalAmountInr)}</strong> •{' '}
+                      <strong className="text-emerald-700">
+                        {pmt.paidUsdcAmount || pmt.quotedUsdcAmount} {pmt.tokenSymbol || 'USDC'}
+                      </strong>{' '}
+                      • Network: <strong>{pmt.blockchainNetwork} ({pmt.chainId})</strong> •{' '}
+                      {new Date(pmt.paidAt || pmt.verifiedAt || pmt.paymentCreatedAt || pmt.createdAt).toLocaleString()}
+                    </p>
+                    {(pmt.paymentTxHash || pmt.settlementTxHash) && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono">
+                        {pmt.paymentTxHash && payinUrl && (
+                          <a href={payinUrl} target="_blank" rel="noreferrer" className="text-slate-600 hover:text-emerald-700 inline-flex items-center gap-1">
+                            Source TX: {pmt.paymentTxHash.slice(0, 10)}...{pmt.paymentTxHash.slice(-6)} <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                        {pmt.settlementTxHash && payoutUrl && (
+                          <a href={payoutUrl} target="_blank" rel="noreferrer" className="text-emerald-700 font-semibold hover:underline inline-flex items-center gap-1">
+                            Settlement TX: {pmt.settlementTxHash.slice(0, 10)}...{pmt.settlementTxHash.slice(-6)} <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {orderIdStr && (
+                    <Link
+                      to={`/user/orders/${orderIdStr}`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 font-bold text-emerald-700 transition flex-shrink-0"
+                    >
+                      View Order <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Recent Prescriptions Preview */}
       <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">

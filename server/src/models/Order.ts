@@ -11,6 +11,15 @@ export type OrderStatus =
   | 'CANCELLED'
   | 'REFUNDED';
 
+export type OrderPaymentStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'PAID'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'EXPIRED'
+  | 'REFUNDED';
+
 export interface IOrderItem {
   medicineId: mongoose.Types.ObjectId;
   name: string;
@@ -20,6 +29,19 @@ export interface IOrderItem {
   price: number;
   discountPrice?: number;
   requiresPrescription: boolean;
+}
+
+export interface IOrderPaymentHistoryEntry {
+  paymentId: mongoose.Types.ObjectId;
+  provider: string;
+  rozoPaymentId?: string;
+  status: string;
+  amountInr: number;
+  quotedUsdcAmount?: string;
+  paymentTxHash?: string;
+  settlementTxHash?: string;
+  recordedAt: Date;
+  note?: string;
 }
 
 export interface IOrder extends Document {
@@ -43,16 +65,37 @@ export interface IOrder extends Document {
     country: string;
   };
   payment: {
-    provider: string; // 'mock', 'stripe', 'razorpay'
-    status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REFUNDED';
+    paymentId?: mongoose.Types.ObjectId;
+    provider: string; // 'mock', 'sandbox', 'cod', 'rozo'
+    status: OrderPaymentStatus;
     transactionId?: string;
+    rozoPaymentId?: string;
+    paymentTxHash?: string;
+    settlementTxHash?: string;
+    blockchainNetwork?: string;
+    chainId?: number;
+    tokenSymbol?: string;
+    tokenContractAddress?: string;
+    receivingWalletAddress?: string;
+    quotedUsdcAmount?: string;
+    exchangeRateInrPerUsd?: number;
     paidAt?: Date;
+    verifiedAt?: Date;
+  };
+  paymentHistory: IOrderPaymentHistoryEntry[];
+  fulfillment?: {
+    triggered: boolean;
+    triggeredAt?: Date;
+    fulfillmentStatus: 'AWAITING_PAYMENT' | 'QUEUED' | 'PHARMACY_REVIEW' | 'DISPATCHED';
+    fulfillmentReference?: string;
+    restockedOnRefundAt?: Date;
   };
   status: OrderStatus;
   prescriptionId?: mongoose.Types.ObjectId;
   prescriptionStatus?: 'NOT_REQUIRED' | 'ATTACHED' | 'VERIFIED' | 'REJECTED';
   trackingNumber?: string;
   notes?: string;
+  idempotencyKey?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -89,14 +132,51 @@ const OrderSchema = new Schema<IOrder>(
       country: { type: String, default: 'India' },
     },
     payment: {
+      paymentId: { type: Schema.Types.ObjectId, ref: 'Payment' },
       provider: { type: String, default: 'mock' },
       status: {
         type: String,
-        enum: ['PENDING', 'COMPLETED', 'FAILED', 'REFUNDED'],
+        enum: ['PENDING', 'PROCESSING', 'PAID', 'COMPLETED', 'FAILED', 'EXPIRED', 'REFUNDED'],
         default: 'PENDING',
       },
       transactionId: { type: String },
+      rozoPaymentId: { type: String },
+      paymentTxHash: { type: String },
+      settlementTxHash: { type: String },
+      blockchainNetwork: { type: String },
+      chainId: { type: Number },
+      tokenSymbol: { type: String },
+      tokenContractAddress: { type: String },
+      receivingWalletAddress: { type: String },
+      quotedUsdcAmount: { type: String },
+      exchangeRateInrPerUsd: { type: Number },
       paidAt: { type: Date },
+      verifiedAt: { type: Date },
+    },
+    paymentHistory: [
+      {
+        paymentId: { type: Schema.Types.ObjectId, ref: 'Payment', required: true },
+        provider: { type: String, required: true },
+        rozoPaymentId: { type: String },
+        status: { type: String, required: true },
+        amountInr: { type: Number, required: true },
+        quotedUsdcAmount: { type: String },
+        paymentTxHash: { type: String },
+        settlementTxHash: { type: String },
+        recordedAt: { type: Date, default: Date.now },
+        note: { type: String },
+      },
+    ],
+    fulfillment: {
+      triggered: { type: Boolean, default: false },
+      triggeredAt: { type: Date },
+      fulfillmentStatus: {
+        type: String,
+        enum: ['AWAITING_PAYMENT', 'QUEUED', 'PHARMACY_REVIEW', 'DISPATCHED'],
+        default: 'AWAITING_PAYMENT',
+      },
+      fulfillmentReference: { type: String },
+      restockedOnRefundAt: { type: Date },
     },
     status: {
       type: String,
@@ -122,10 +202,21 @@ const OrderSchema = new Schema<IOrder>(
     },
     trackingNumber: { type: String },
     notes: { type: String },
+    idempotencyKey: { type: String, trim: true },
   },
   { timestamps: true }
 );
 
 OrderSchema.index({ userId: 1, createdAt: -1 });
+OrderSchema.index(
+  { userId: 1, idempotencyKey: 1 },
+  {
+    name: 'uniq_user_order_idempotency_key',
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  }
+);
+OrderSchema.index({ 'payment.paymentId': 1 }, { sparse: true });
+OrderSchema.index({ 'payment.rozoPaymentId': 1 }, { sparse: true });
 
 export const Order = mongoose.model<IOrder>('Order', OrderSchema);

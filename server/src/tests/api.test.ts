@@ -633,4 +633,19 @@ describe('Medicare Backend Core Tests', () => {
     expect(res.body.success).toBe(true);
     vi.restoreAllMocks();
   });
+
+  it('GET /api/payments/rozo/config returns public Base USDC settlement route without exposing secrets', async () => {
+    const res = await request(app).get('/api/payments/rozo/config');
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.appId).toBeTruthy();
+    expect(res.body.data.settlementRoute.chainId).toBe(8453);
+    expect(res.body.data.settlementRoute.symbol).toBe('USDC');
+    expect(res.body.data.settlementRoute.tokenAddress).toBe(
+      '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'
+    );
+    expect(res.body.data.apiKey).toBeUndefined();
+    expect(res.body.data.webhookSecret).toBeUndefined();
+  });
 });

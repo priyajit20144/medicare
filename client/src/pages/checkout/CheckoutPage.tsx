@@ -20,12 +20,14 @@ import {
   RefreshCw,
   Plus,
   Zap,
+  Coins,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useCartStore } from '../../store/cartStore';
 import { useAuthStore } from '../../store/authStore';
 import { Medicine, Prescription } from '../../types';
 import { formatINR } from '../../utils/currency';
+import { RozoCheckout } from '../../components/payments/RozoCheckout.jsx';
 
 export const CheckoutPage: React.FC = () => {
   const { items, summary, clearCart, fetchCart, isLoading, addToCart } = useCartStore();
@@ -82,7 +84,8 @@ export const CheckoutPage: React.FC = () => {
   });
 
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState('');
-  const [paymentProvider, setPaymentProvider] = useState<'mock' | 'cod'>('cod');
+  const [paymentProvider, setPaymentProvider] = useState<'mock' | 'cod' | 'rozo'>('cod');
+  const [rozoActiveOrder, setRozoActiveOrder] = useState<any>(null);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -140,8 +143,8 @@ export const CheckoutPage: React.FC = () => {
     );
   }
 
-  // 2. Empty State with Quick-Add Live OTC Essentials
-  if (items.length === 0) {
+  // 2. Empty State with Quick-Add Live OTC Essentials (keep active crypto confirmation visible even after cart clear)
+  if (items.length === 0 && !rozoActiveOrder) {
     const liveQuickItems = otcResponse?.medicines || [];
     const quickItems = liveQuickItems.length > 0
       ? liveQuickItems
@@ -295,12 +298,35 @@ export const CheckoutPage: React.FC = () => {
     );
   }
 
+  const validateCheckoutInputs = (): boolean => {
+    setError('');
+    if (
+      !address.fullName?.trim() ||
+      !address.phone?.trim() ||
+      !address.addressLine1?.trim() ||
+      !address.city?.trim() ||
+      !address.postalCode?.trim()
+    ) {
+      setError('Please complete all required delivery address fields before locking your payment.');
+      return false;
+    }
+    if (summary.hasPrescriptionRequiredItems && !selectedPrescriptionId) {
+      setError('Your cart contains prescription items. Please select or attach an approved prescription document.');
+      return false;
+    }
+    return true;
+  };
+
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    if (summary.hasPrescriptionRequiredItems && !selectedPrescriptionId) {
-      setError('Your cart contains prescription items. Please select or attach an approved prescription document.');
+    if (paymentProvider === 'rozo') {
+      document.getElementById('rozo-checkout-section')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
+    if (!validateCheckoutInputs()) {
       return;
     }
 
@@ -729,7 +755,7 @@ export const CheckoutPage: React.FC = () => {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <label
                   className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition ${
                     paymentProvider === 'cod'
@@ -741,6 +767,7 @@ export const CheckoutPage: React.FC = () => {
                     type="radio"
                     name="paymentProvider"
                     value="cod"
+                    disabled={Boolean(rozoActiveOrder)}
                     checked={paymentProvider === 'cod'}
                     onChange={() => setPaymentProvider('cod')}
                     className="mt-1 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
@@ -760,6 +787,37 @@ export const CheckoutPage: React.FC = () => {
 
                 <label
                   className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition ${
+                    paymentProvider === 'rozo'
+                      ? 'border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-500/20 shadow-xs'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentProvider"
+                    value="rozo"
+                    checked={paymentProvider === 'rozo'}
+                    onChange={() => setPaymentProvider('rozo')}
+                    className="mt-1 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  />
+                  <div className="text-xs sm:text-sm">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Coins className="w-4 h-4 text-emerald-600" />
+                      <span className="font-extrabold text-slate-900">
+                        Crypto (ROZO Pay)
+                      </span>
+                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                        USDC / USDT
+                      </span>
+                    </div>
+                    <span className="text-slate-500 text-xs mt-1 block">
+                      Pay with stablecoins via connected wallet or QR. Settles on Base USDC.
+                    </span>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition ${
                     paymentProvider === 'mock'
                       ? 'border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-500/20 shadow-xs'
                       : 'border-slate-200 hover:bg-slate-50'
@@ -769,6 +827,7 @@ export const CheckoutPage: React.FC = () => {
                     type="radio"
                     name="paymentProvider"
                     value="mock"
+                    disabled={Boolean(rozoActiveOrder)}
                     checked={paymentProvider === 'mock'}
                     onChange={() => setPaymentProvider('mock')}
                     className="mt-1 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
@@ -777,7 +836,7 @@ export const CheckoutPage: React.FC = () => {
                     <div className="flex items-center gap-1.5">
                       <CreditCard className="w-4 h-4 text-emerald-600" />
                       <span className="font-extrabold text-slate-900">
-                        Instant Sandbox (Test Mode)
+                        Instant Sandbox (Test)
                       </span>
                     </div>
                     <span className="text-slate-500 text-xs mt-1 block">
@@ -787,6 +846,28 @@ export const CheckoutPage: React.FC = () => {
                 </label>
               </div>
             </div>
+
+            {paymentProvider === 'rozo' && (
+              <div id="rozo-checkout-section">
+                <RozoCheckout
+                  shippingAddress={address}
+                  prescriptionId={selectedPrescriptionId || undefined}
+                  notes={notes}
+                  items={items}
+                  totalInr={summary.total}
+                  existingOrder={rozoActiveOrder}
+                  onValidateBeforeCreate={validateCheckoutInputs}
+                  onOrderCreated={(ord: any) => setRozoActiveOrder(ord)}
+                  onPaymentVerifiedSuccess={async () => {
+                    await clearCart();
+                  }}
+                  onSwitchPaymentMethod={() => {
+                    setRozoActiveOrder(null);
+                    setPaymentProvider('cod');
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {/* ========================================================= */}
@@ -879,21 +960,42 @@ export const CheckoutPage: React.FC = () => {
               </div>
 
               {/* Submit CTA */}
-              <button
-                id="checkout-confirm-order-btn"
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3.5 sm:py-4 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm rounded-2xl transition shadow-md shadow-emerald-700/20 flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {submitting ? (
-                  <span>Authorizing Order...</span>
-                ) : (
-                  <>
-                    <span>Authorize & Place Order</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
+              {paymentProvider === 'rozo' ? (
+                <button
+                  id="checkout-confirm-order-btn"
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById('rozo-checkout-section')
+                      ?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                  className="w-full py-3.5 sm:py-4 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold text-sm rounded-2xl transition flex items-center justify-center gap-2"
+                >
+                  <Coins className="w-4 h-4 text-emerald-700" />
+                  <span>
+                    {rozoActiveOrder
+                      ? 'Complete Crypto Payment Below'
+                      : 'Continue in ROZO Crypto Panel'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              ) : (
+                <button
+                  id="checkout-confirm-order-btn"
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-3.5 sm:py-4 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm rounded-2xl transition shadow-md shadow-emerald-700/20 flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {submitting ? (
+                    <span>Authorizing Order...</span>
+                  ) : (
+                    <>
+                      <span>Authorize & Place Order</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              )}
 
               {/* Trust Badges */}
               <div className="pt-2 border-t border-slate-100 space-y-1.5 text-center">

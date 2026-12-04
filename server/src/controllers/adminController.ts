@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { Order } from '../models/Order';
+import { Payment } from '../models/Payment';
 import { User } from '../models/User';
 import { Medicine } from '../models/Medicine';
 import { Doctor } from '../models/Doctor';
@@ -28,6 +29,7 @@ export async function getAnalyticsOverview(_req: Request, res: Response, next: N
       totalMemberships,
       totalCheckupBookings,
       revenueAggregation,
+      rozoPaymentAgg,
       recentOrders,
     ] = await Promise.all([
       User.countDocuments({ role: 'USER' }),
@@ -35,20 +37,46 @@ export async function getAnalyticsOverview(_req: Request, res: Response, next: N
       Pharmacist.countDocuments(),
       Medicine.countDocuments({ status: 'ACTIVE' }),
       Order.countDocuments(),
-      Order.countDocuments({ status: { $in: ['PROCESSING', 'PHARMACY_REVIEW', 'READY_TO_SHIP'] } }),
+      Order.countDocuments({ status: { $in: ['PAID', 'PROCESSING', 'PHARMACY_REVIEW', 'READY_TO_SHIP'] } }),
       Prescription.countDocuments(),
       Prescription.countDocuments({ status: { $in: ['PENDING_REVIEW', 'UNDER_REVIEW'] } }),
       Appointment.countDocuments(),
       UserMembership.countDocuments({ status: 'ACTIVE' }),
       HealthCheckupBooking.countDocuments(),
       Order.aggregate([
-        { $match: { 'payment.status': 'COMPLETED' } },
+        { $match: { 'payment.status': { $in: ['COMPLETED', 'PAID'] } } },
         { $group: { _id: null, totalRevenue: { $sum: '$total' } } },
+      ]),
+      Payment.aggregate([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+            totalInr: { $sum: '$originalAmountInr' },
+            totalUsdc: { $sum: '$quotedUsdcNumeric' },
+          },
+        },
       ]),
       Order.find().populate('userId', 'fullName email').sort({ createdAt: -1 }).limit(5),
     ]);
 
     const totalRevenue = revenueAggregation[0]?.totalRevenue || 0;
+    let rozoPaymentsCount = 0;
+    let rozoPaidCount = 0;
+    let rozoPendingCount = 0;
+    let rozoRevenueInr = 0;
+    let rozoRevenueUsdc = 0;
+    for (const row of rozoPaymentAgg || []) {
+      const cnt = Number(row.count || 0);
+      rozoPaymentsCount += cnt;
+      if (row._id === 'PAID') {
+        rozoPaidCount = cnt;
+        rozoRevenueInr = Number((row.totalInr || 0).toFixed(2));
+        rozoRevenueUsdc = Number((row.totalUsdc || 0).toFixed(6));
+      } else if (row._id === 'PENDING' || row._id === 'PROCESSING') {
+        rozoPendingCount += cnt;
+      }
+    }
 
     // Monthly orders distribution
     const ordersByStatus = await Order.aggregate([
@@ -81,6 +109,11 @@ export async function getAnalyticsOverview(_req: Request, res: Response, next: N
         totalAppointments,
         totalMemberships,
         totalCheckupBookings,
+        rozoPaymentsCount,
+        rozoPaidCount,
+        rozoPendingCount,
+        rozoRevenueInr,
+        rozoRevenueUsdc,
       },
       ordersByStatus,
       topMedicines,

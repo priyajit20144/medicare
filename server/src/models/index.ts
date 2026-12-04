@@ -7,6 +7,7 @@ export * from './Prescription';
 export * from './Address';
 export * from './Cart';
 export * from './Order';
+export * from './Payment';
 export * from './Appointment';
 export * from './Membership';
 export * from './HealthCheckup';

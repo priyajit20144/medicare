@@ -115,11 +115,32 @@ export interface Order {
   };
   payment: {
     provider: string;
-    status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REFUNDED';
+    status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
+    paymentId?: string;
     transactionId?: string;
+    rozoPaymentId?: string;
+    paymentTxHash?: string;
+    settlementTxHash?: string;
+    blockchainNetwork?: string;
+    chainId?: number;
+    tokenSymbol?: string;
+    tokenContractAddress?: string;
+    receivingWalletAddress?: string;
+    quotedUsdcAmount?: string;
+    exchangeRateInrPerUsd?: number;
     paidAt?: string;
+    verifiedAt?: string;
+  };
+  fulfillment?: {
+    triggered: boolean;
+    triggeredAt?: string;
+    fulfillmentStatus?: 'AWAITING_PAYMENT' | 'QUEUED' | 'PHARMACY_REVIEW' | 'DISPATCHED';
+    fulfillmentReference?: string;
   };
   paymentStatus?: string;
+  latestPayment?: RozoPaymentRecord | null;
+  paymentAttempts?: RozoPaymentRecord[];
+  canRetryPayment?: boolean;
   status:
     | 'PENDING_PAYMENT'
     | 'PAID'
@@ -136,6 +157,45 @@ export interface Order {
   notes?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface RozoPaymentRecord {
+  _id: string;
+  orderId: string;
+  orderNumber?: string;
+  userId: string;
+  attemptNumber: number;
+  provider: 'rozo' | string;
+  originalAmountInr: number;
+  quotedUsdcAmount: string;
+  quotedUsdcNumeric: number;
+  exchangeRateInrPerUsd: number;
+  rateSource: string;
+  quoteExpiresAt: string;
+  rozoAppId: string;
+  rozoPaymentId?: string;
+  payinDepositAddress?: string;
+  paymentTxHash?: string;
+  settlementTxHash?: string;
+  payerWalletAddress?: string;
+  blockchainNetwork: string;
+  chainId: number;
+  sourceChainId?: number;
+  sourceTokenSymbol?: string;
+  sourceTokenAddress?: string;
+  tokenSymbol: string;
+  tokenContractAddress: string;
+  receivingWalletAddress: string;
+  paidUsdcAmount?: string;
+  status: 'PENDING' | 'PROCESSING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
+  paymentCreatedAt?: string;
+  verifiedAt?: string;
+  paidAt?: string;
+  failedAt?: string;
+  expiredAt?: string;
+  refundedAt?: string;
+  failureReason?: string;
+  createdAt?: string;
 }
 
 export interface PrescriptionFile {

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
+import { RozoWeb3Provider } from './providers/RozoWeb3Provider';
 import { useAuthStore } from './store/authStore';
 import { ScrollToTopOnNav } from './components/scroll';
 
@@ -55,6 +56,7 @@ import { DoctorDashboardPage } from './pages/doctor/DoctorDashboardPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminMedicinesPage } from './pages/admin/AdminMedicinesPage';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
+import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { AdminAppointmentsPage } from './pages/admin/AdminAppointmentsPage';
 import { AdminDoctorsPage } from './pages/admin/AdminDoctorsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
@@ -80,7 +82,7 @@ export const App: React.FC = () => {
   }, [fetchMe]);
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <RozoWeb3Provider queryClient={queryClient}>
       <BrowserRouter>
         <ScrollToTopOnNav />
         <Routes>
@@ -197,6 +199,7 @@ export const App: React.FC = () => {
             <Route index element={<AdminDashboardPage />} />
             <Route path="medicines" element={<AdminMedicinesPage />} />
             <Route path="orders" element={<AdminOrdersPage />} />
+            <Route path="payments" element={<AdminPaymentsPage />} />
             <Route path="appointments" element={<AdminAppointmentsPage />} />
             <Route path="doctors" element={<AdminDoctorsPage />} />
             <Route path="users" element={<AdminUsersPage />} />
@@ -210,7 +213,7 @@ export const App: React.FC = () => {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
-    </QueryClientProvider>
+    </RozoWeb3Provider>
   );
 };
 

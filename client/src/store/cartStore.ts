@@ -74,6 +74,9 @@ export function computeCartSummary(items: CartItem[]): CartSummary {
 const STORAGE_KEY = 'medicare_cart';
 
 function loadFromStorage(): { items: CartItem[]; summary: CartSummary } {
+  if (typeof localStorage === 'undefined') {
+    return { items: [], summary: initialSummary };
+  }
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
@@ -98,6 +101,9 @@ function loadFromStorage(): { items: CartItem[]; summary: CartSummary } {
 
 function saveToStorage(items: CartItem[]): CartSummary {
   const summary = computeCartSummary(items);
+  if (typeof localStorage === 'undefined') {
+    return summary;
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ currency: CURRENCY_CODE, items, summary }));
   } catch (e) {
@@ -107,6 +113,9 @@ function saveToStorage(items: CartItem[]): CartSummary {
 }
 
 function getValidToken(): string | null {
+  if (typeof localStorage === 'undefined') {
+    return null;
+  }
   try {
     const token = localStorage.getItem('medicare_token');
     if (!token || token === 'undefined' || token === 'null' || token.trim() === '') {
@@ -328,10 +337,12 @@ export const useCartStore = create<CartState>((set, get) => ({
   },
 
   clearCart: async () => {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignored
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignored
+      }
     }
     set({ items: [], summary: initialSummary });
 

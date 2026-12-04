@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   Menu,
   X,
+  Coins,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 
@@ -38,6 +39,7 @@ export const AdminLayout: React.FC = () => {
     { label: 'Analytics Overview', href: '/admin', icon: LayoutDashboard },
     { label: 'Medicines Inventory', href: '/admin/medicines', icon: Pill },
     { label: 'Orders & Fulfillment', href: '/admin/orders', icon: ShoppingBag },
+    { label: 'Crypto Payments', href: '/admin/payments', icon: Coins },
     { label: 'Prescriptions Review', href: '/pharmacist', icon: FileCheck },
     { label: 'Appointments Oversight', href: '/admin/appointments', icon: Calendar },
     { label: 'Physicians Directory', href: '/admin/doctors', icon: Stethoscope },

@@ -15,6 +15,7 @@ import {
   Mail,
   Send,
   CheckCircle2,
+  Coins,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -82,6 +83,33 @@ export const AdminDashboardPage: React.FC = () => {
             {metrics.totalDoctors || 0} Doctors • {metrics.totalPharmacists || 0} Pharmacists
           </p>
         </div>
+      </div>
+
+      {/* ROZO Crypto Revenue Spotlight */}
+      <div className="bg-slate-950 p-4 sm:p-5 rounded-3xl border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center flex-shrink-0">
+            <Coins className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
+              ROZO Cryptocurrency Ledger
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Verified Settled:{' '}
+              <strong className="text-emerald-400">{formatINR(metrics.rozoRevenueInr || 0)}</strong>{' '}
+              ({Number(metrics.rozoRevenueUsdc || 0).toFixed(4)} USDC • {metrics.rozoPaidCount || 0} Paid) •{' '}
+              <span className="text-amber-400 font-semibold">{metrics.rozoPendingCount || 0} In-Flight</span>
+            </p>
+          </div>
+        </div>
+
+        <Link
+          to="/admin/payments"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex-shrink-0"
+        >
+          Manage Crypto Payments <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
       </div>
 
       {/* Grid: Order Distribution & Top Medicines */}

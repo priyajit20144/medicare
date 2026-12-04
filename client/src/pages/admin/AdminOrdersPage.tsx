@@ -11,8 +11,14 @@ import {
   X,
   FileCheck,
   AlertCircle,
+  Coins,
+  ExternalLink,
+  ShieldCheck,
+  Lock,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
+import { getBlockExplorerTxUrl, getChainDisplayName } from '../../config/rozo';
 import { Order } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { LoadingState } from '../../components/common/LoadingState';
@@ -23,6 +29,8 @@ export const AdminOrdersPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState('ALL');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('ALL');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [newStatus, setNewStatus] = useState<string>('');
   const [trackingNumber, setTrackingNumber] = useState<string>('');
@@ -30,11 +38,15 @@ export const AdminOrdersPage: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['adminOrders', statusFilter],
-    queryFn: () =>
-      api.get<{ orders: Order[]; pagination?: { total: number; totalPages: number }; total?: number }>(
-        `/orders/admin/all${statusFilter !== 'ALL' ? `?status=${statusFilter}&limit=50` : '?limit=50'}`
-      ),
+    queryKey: ['adminOrders', statusFilter, paymentMethodFilter],
+    queryFn: () => {
+      const qs = new URLSearchParams({ limit: '50' });
+      if (statusFilter !== 'ALL') qs.set('status', statusFilter);
+      if (paymentMethodFilter !== 'ALL') qs.set('paymentProvider', paymentMethodFilter);
+      return api.get<{ orders: Order[]; pagination?: { total: number; totalPages: number }; total?: number }>(
+        `/orders/admin/all?${qs.toString()}`
+      );
+    },
   });
 
   const updateStatusMutation = useMutation({
@@ -71,9 +83,29 @@ export const AdminOrdersPage: React.FC = () => {
   const filteredOrders = orders.filter((o: any) => {
     const term = searchTerm.toLowerCase();
     const orderNum = o.orderNumber?.toLowerCase() || '';
+    const rozoId = (o.latestPayment?.rozoPaymentId || o.payment?.rozoPaymentId || '').toLowerCase();
     const userName = (o.userId?.fullName || o.user?.name || o.shippingAddress?.fullName || '').toLowerCase();
     const userEmail = (o.userId?.email || o.user?.email || '').toLowerCase();
-    return orderNum.includes(term) || userName.includes(term) || userEmail.includes(term);
+    const matchesSearch =
+      orderNum.includes(term) ||
+      rozoId.includes(term) ||
+      userName.includes(term) ||
+      userEmail.includes(term);
+
+    if (!matchesSearch) return false;
+
+    if (paymentStatusFilter !== 'ALL') {
+      const pmtStatus = String(o.latestPayment?.status || o.payment?.status || 'PENDING').toUpperCase();
+      if (paymentStatusFilter === 'FAILED_OR_EXPIRED') {
+        return ['FAILED', 'EXPIRED'].includes(pmtStatus);
+      }
+      if (paymentStatusFilter === 'PAID') {
+        return ['PAID', 'COMPLETED'].includes(pmtStatus);
+      }
+      return pmtStatus === paymentStatusFilter;
+    }
+
+    return true;
   });
 
   if (isLoading) {
@@ -90,6 +122,13 @@ export const AdminOrdersPage: React.FC = () => {
             Oversee pharmacy order dispatch, prescription verification requirements, and fulfillment tracking ({totalOrdersCount} total).
           </p>
         </div>
+
+        <Link
+          to="/admin/payments"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-xs font-bold text-emerald-400 transition"
+        >
+          <Coins className="w-4 h-4" /> Open ROZO Payment Ledger
+        </Link>
       </div>
 
       {isError && (
@@ -100,26 +139,26 @@ export const AdminOrdersPage: React.FC = () => {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col md:flex-row gap-4 justify-between bg-slate-950 p-4 rounded-2xl border border-slate-800">
+      <div className="flex flex-col lg:flex-row gap-3 justify-between bg-slate-950 p-4 rounded-2xl border border-slate-800">
         <div className="relative flex-1">
           <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
           <input
             type="text"
-            placeholder="Search by Order #, Patient name or email..."
+            placeholder="Search by Order #, ROZO Payment ID, Patient name or email..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-11 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
           />
         </div>
 
-        <div className="flex items-center gap-3">
-          <Filter className="w-4 h-4 text-slate-400" />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Filter className="w-4 h-4 text-slate-400 hidden sm:block" />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+            className="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
           >
-            <option value="ALL">All Statuses</option>
+            <option value="ALL">All Order Statuses</option>
             <option value="PENDING_PAYMENT">Pending Payment</option>
             <option value="PAID">Paid</option>
             <option value="PROCESSING">Processing</option>
@@ -127,7 +166,32 @@ export const AdminOrdersPage: React.FC = () => {
             <option value="READY_TO_SHIP">Ready to Ship</option>
             <option value="SHIPPED">Shipped</option>
             <option value="DELIVERED">Delivered</option>
+            <option value="REFUNDED">Refunded</option>
             <option value="CANCELLED">Cancelled</option>
+          </select>
+
+          <select
+            value={paymentMethodFilter}
+            onChange={(e) => setPaymentMethodFilter(e.target.value)}
+            className="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
+          >
+            <option value="ALL">All Methods</option>
+            <option value="rozo">ROZO Crypto Pay</option>
+            <option value="cod">Pay on Delivery</option>
+            <option value="mock">Sandbox</option>
+          </select>
+
+          <select
+            value={paymentStatusFilter}
+            onChange={(e) => setPaymentStatusFilter(e.target.value)}
+            className="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
+          >
+            <option value="ALL">All Payment Statuses</option>
+            <option value="PAID">Paid / Confirmed</option>
+            <option value="PROCESSING">Processing</option>
+            <option value="PENDING">Pending</option>
+            <option value="FAILED_OR_EXPIRED">Failed & Expired</option>
+            <option value="REFUNDED">Refunded</option>
           </select>
         </div>
       </div>
@@ -197,7 +261,23 @@ export const AdminOrdersPage: React.FC = () => {
                       <StatusBadge status={order.status} />
                     </td>
                     <td className="py-4 px-6">
-                      <StatusBadge status={order.payment?.status || order.paymentStatus || 'PENDING'} />
+                      <div className="space-y-1">
+                        <StatusBadge
+                          status={order.latestPayment?.status || order.payment?.status || order.paymentStatus || 'PENDING'}
+                        />
+                        <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                          {order.payment?.provider === 'rozo' ? (
+                            <>
+                              <Coins className="w-3 h-3 text-emerald-400" />
+                              <span className="text-emerald-400 font-semibold">
+                                ROZO ({order.latestPayment?.quotedUsdcAmount || order.payment?.quotedUsdcAmount || '—'} USDC)
+                              </span>
+                            </>
+                          ) : (
+                            <span className="uppercase">{order.payment?.provider || 'COD'}</span>
+                          )}
+                        </div>
+                      </div>
                     </td>
                     <td className="py-4 px-6 text-right">
                       <button
@@ -268,6 +348,70 @@ export const AdminOrdersPage: React.FC = () => {
               </div>
             </div>
 
+            {/* ROZO Crypto Payment Details (Read-only Audit View) */}
+            {selectedOrder.payment?.provider === 'rozo' && (
+              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800/80 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <Coins className="w-4 h-4 text-emerald-400" /> ROZO Crypto Verification
+                  </h4>
+                  <StatusBadge
+                    status={selectedOrder.latestPayment?.status || selectedOrder.payment?.status}
+                    size="sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1 text-slate-400">
+                  <span>
+                    USDC Quote:{' '}
+                    <strong className="text-emerald-400">
+                      {selectedOrder.latestPayment?.quotedUsdcAmount || selectedOrder.payment?.quotedUsdcAmount || '—'}{' '}
+                      {selectedOrder.latestPayment?.tokenSymbol || selectedOrder.payment?.tokenSymbol || 'USDC'}
+                    </strong>
+                  </span>
+                  <span>
+                    Network:{' '}
+                    <strong className="text-white">
+                      {selectedOrder.latestPayment?.blockchainNetwork ||
+                        getChainDisplayName(selectedOrder.latestPayment?.chainId || selectedOrder.payment?.chainId)}
+                    </strong>
+                  </span>
+                </div>
+                {(selectedOrder.latestPayment?.rozoPaymentId || selectedOrder.payment?.rozoPaymentId) && (
+                  <div className="font-mono text-[11px] text-slate-400 truncate">
+                    ROZO ID: {selectedOrder.latestPayment?.rozoPaymentId || selectedOrder.payment?.rozoPaymentId}
+                  </div>
+                )}
+                {(selectedOrder.latestPayment?.settlementTxHash || selectedOrder.payment?.settlementTxHash) && (
+                  <a
+                    href={
+                      getBlockExplorerTxUrl(
+                        selectedOrder.latestPayment?.chainId || selectedOrder.payment?.chainId || 8453,
+                        selectedOrder.latestPayment?.settlementTxHash || selectedOrder.payment?.settlementTxHash
+                      ) || '#'
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-400 hover:underline"
+                  >
+                    Settlement TX:{' '}
+                    {(selectedOrder.latestPayment?.settlementTxHash || selectedOrder.payment?.settlementTxHash || '').slice(0, 14)}...
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                {selectedOrder.payment?.status !== 'COMPLETED' && (
+                  <div className="p-2.5 rounded-xl bg-amber-950/50 border border-amber-800/70 text-amber-200 text-[11px] flex items-start gap-2">
+                    <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                    <span>
+                      Payment unverified: cannot mark as PAID or ship until ROZO verifies settlement.{' '}
+                      <Link to="/admin/payments" className="underline font-bold text-amber-300">
+                        Inspect in Payment Ledger
+                      </Link>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Status Update Form */}
             <div className="space-y-4">
               <div>
@@ -280,12 +424,60 @@ export const AdminOrdersPage: React.FC = () => {
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
                 >
                   <option value="PENDING_PAYMENT">Pending Payment</option>
-                  <option value="PAID">Paid (Awaiting Processing)</option>
-                  <option value="PROCESSING">Processing in Pharmacy</option>
-                  <option value="PHARMACY_REVIEW">Pharmacy Pharmacist Review</option>
-                  <option value="READY_TO_SHIP">Ready for Dispatch / Shipment</option>
-                  <option value="SHIPPED">Shipped (In Transit)</option>
-                  <option value="DELIVERED">Delivered to Patient</option>
+                  <option
+                    value="PAID"
+                    disabled={
+                      selectedOrder.payment?.provider === 'rozo' &&
+                      selectedOrder.payment?.status !== 'COMPLETED'
+                    }
+                  >
+                    Paid (Awaiting Processing)
+                  </option>
+                  <option
+                    value="PROCESSING"
+                    disabled={
+                      selectedOrder.payment?.provider === 'rozo' &&
+                      selectedOrder.payment?.status !== 'COMPLETED'
+                    }
+                  >
+                    Processing in Pharmacy
+                  </option>
+                  <option
+                    value="PHARMACY_REVIEW"
+                    disabled={
+                      selectedOrder.payment?.provider === 'rozo' &&
+                      selectedOrder.payment?.status !== 'COMPLETED'
+                    }
+                  >
+                    Pharmacy Pharmacist Review
+                  </option>
+                  <option
+                    value="READY_TO_SHIP"
+                    disabled={
+                      selectedOrder.payment?.provider === 'rozo' &&
+                      selectedOrder.payment?.status !== 'COMPLETED'
+                    }
+                  >
+                    Ready for Dispatch / Shipment
+                  </option>
+                  <option
+                    value="SHIPPED"
+                    disabled={
+                      selectedOrder.payment?.provider === 'rozo' &&
+                      selectedOrder.payment?.status !== 'COMPLETED'
+                    }
+                  >
+                    Shipped (In Transit)
+                  </option>
+                  <option
+                    value="DELIVERED"
+                    disabled={
+                      selectedOrder.payment?.provider === 'rozo' &&
+                      selectedOrder.payment?.status !== 'COMPLETED'
+                    }
+                  >
+                    Delivered to Patient
+                  </option>
                   <option value="CANCELLED">Cancelled & Refunded</option>
                 </select>
               </div>
